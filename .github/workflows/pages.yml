@@ -49,8 +49,10 @@ jobs:
               "window.RIDE_CONFIG = " + json.dumps(config) + ";\n",
               encoding="utf-8",
           )
-          if not all([config["supabaseUrl"], config["anonKey"], config["emailDomains"]]):
-              print("::warning::Supabase Actions variables are incomplete; the sample board will remain available.")
+          if not config["emailDomains"]:
+              config["emailDomains"] = ["kiit.ac.in"]
+          if not all([config["supabaseUrl"], config["anonKey"]]):
+              print("::warning::Supabase URL/key Actions variables are incomplete; the sample board will remain available.")
           PY
           touch dist/.nojekyll
       - name: Upload Pages artifact

@@ -15,17 +15,17 @@ Do not copy a **Secret** or service_role key into the browser, GitHub, this repo
 
 1. Open **SQL Editor → New query** in the Supabase dashboard.
 2. Open supabase/schema.sql from this repository and run the whole file.
-3. Find your institution's official email domain. Do not guess it from a sample email.
-4. Run this query after replacing the example value with the real domain, without an @:
+3. The schema already allows the official KIIT email domain, kiit.ac.in. No extra SQL is needed for KIIT accounts.
+4. If the official campus domain changes or you need to allow an additional domain, run this query with the official domain(s), without @:
 
 \`\`\`sql
 update public.app_config
-set value = '["students.example.edu"]'::jsonb,
+set value = '["kiit.ac.in"]'::jsonb,
     updated_at = now()
 where key = 'campus_email_domains';
 \`\`\`
 
-For multiple official domains, list them all, for example '["students.example.edu","example.edu"]'::jsonb. Add subdomains separately. The site checks the domain on sign-up, and the database trigger checks it again.
+For multiple official domains, list them all, for example '["kiit.ac.in","additional.official.domain"]'::jsonb. Add subdomains separately. The site checks the domain on sign-up, and the database trigger checks it again.
 
 ## 3. Turn on code-based email confirmation
 
@@ -43,7 +43,7 @@ In the GitHub repository, open **Settings → Secrets and variables → Actions 
 | --- | --- |
 | SUPABASE_URL | Supabase Project URL |
 | SUPABASE_ANON_KEY | Supabase Publishable key or legacy anon key |
-| CAMPUS_EMAIL_DOMAINS | Comma-separated domain list, without @ |
+| CAMPUS_EMAIL_DOMAINS | Optional override: comma-separated domain list, without @. Defaults to kiit.ac.in. |
 
 These are public frontend values; the Pages workflow places them in the generated config.js. Keep any Supabase Secret or service_role key out of this list.
 
@@ -64,8 +64,8 @@ Reports are stored in public.ride_reports. Campus organizers review them in the 
 
 ## Troubleshooting
 
-- **Live setup note on the sign-in screen:** Check that all three GitHub Actions variables are spelled correctly, then rerun the Pages workflow.
-- **Campus email domain has not been configured:** Set CAMPUS_EMAIL_DOMAINS in GitHub and update the SQL config row.
+- **Live setup note on the sign-in screen:** Check that SUPABASE_URL and SUPABASE_ANON_KEY are set as GitHub Actions variables, then rerun the Pages workflow.
+- **Campus email domain has not been configured:** Confirm the SQL config row and the optional CAMPUS_EMAIL_DOMAINS override both include kiit.ac.in.
 - **Signup is rejected for the domain:** Check the exact domain of the campus email and the campus_email_domains JSON array.
 - **No code arrives:** Check spam and the Supabase email logs; configure SMTP if the default sender is rate-limited.
 - **Old static files appear:** Hard refresh the Pages site. The service worker cache is versioned on releases.

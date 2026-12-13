@@ -1,6 +1,6 @@
 -- Wayhome: campus-only ride sharing on Supabase
--- Run this file once in Supabase SQL Editor, then set campus_email_domains
--- using the instructions in docs/SUPABASE_SETUP.md.
+-- Run this file once in Supabase SQL Editor. The KIIT email domain is
+-- preconfigured as kiit.ac.in; adjust it only if the official domain changes.
 
 create extension if not exists pgcrypto;
 
@@ -11,7 +11,7 @@ create table if not exists public.app_config (
 );
 
 insert into public.app_config (key, value)
-values ('campus_email_domains', '[]'::jsonb)
+values ('campus_email_domains', '["kiit.ac.in"]'::jsonb)
 on conflict (key) do nothing;
 
 create table if not exists public.profiles (

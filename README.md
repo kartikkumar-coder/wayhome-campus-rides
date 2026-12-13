@@ -35,9 +35,9 @@ Follow the Supabase setup guide in docs/SUPABASE_SETUP.md. The short version is:
 
 1. Create a Supabase project and enable email confirmations.
 2. Run supabase/schema.sql in the Supabase SQL Editor.
-3. Set the allowed campus email domain in public.app_config.
-4. Add SUPABASE_URL, SUPABASE_ANON_KEY, and CAMPUS_EMAIL_DOMAINS as GitHub Actions variables.
-5. Let the Pages workflow finish, then create and verify two campus accounts to walk through a full ride.
+3. The schema and Pages build default to the official KIIT domain, kiit.ac.in.
+4. Add SUPABASE_URL and SUPABASE_ANON_KEY as GitHub Actions variables. CAMPUS_EMAIL_DOMAINS is optional; use it only to override the default.
+5. Let the Pages workflow finish, then create and verify two @kiit.ac.in accounts to walk through a full ride.
 
 Only the Supabase publishable key (or legacy anon key) belongs in the frontend configuration. **Never put a Supabase secret or service_role key in GitHub variables or frontend code.**
 
@@ -84,6 +84,6 @@ Keep a third account or browser ready for the sample-board flow if the Wi-Fi or 
 
 The public Pages site is a demo build. The publishable key is visible to browsers by design; database table access is revoked and the exposed database functions require a confirmed campus account. Do not expose the Supabase secret or service_role key.
 
-Campus email domains must be configured in both Supabase SQL and GitHub Actions. This is an email-domain gate, not proof of a student's identity or current enrollment. The host and riders should agree on the public pickup point and any ride cost outside Wayhome. Reports are stored for campus review; an organizer must review them in the Supabase dashboard.
+The KIIT email domain kiit.ac.in is configured by default in both Supabase SQL and GitHub Actions. This is an email-domain gate, not proof of a student's identity or current enrollment. The host and riders should agree on the public pickup point and any ride cost outside Wayhome. Reports are stored for campus review; an organizer must review them in the Supabase dashboard.
 
 The app deliberately does not collect GPS coordinates or process ride payments.

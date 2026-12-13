@@ -508,7 +508,8 @@ async function refreshData() {
 }
 
 function openModal(name, trip = null) {
-  state.modalReturnTo = document.activeElement;
+  const active = document.activeElement;
+  state.modalReturnTo = { action: active?.dataset.action, tripId: active?.dataset.tripId };
   state.modal = name;
   state.modalTrip = trip;
   render();
@@ -522,7 +523,12 @@ function closeModal() {
   state.modalTrip = null;
   state.modalReturnTo = null;
   render();
-  if (returnTo?.isConnected) returnTo.focus();
+  if (returnTo?.action) {
+    const target = [...document.querySelectorAll('[data-action]')].find((item) => (
+      item.dataset.action === returnTo.action && (!returnTo.tripId || item.dataset.tripId === returnTo.tripId)
+    ));
+    target?.focus();
+  }
 }
 
 async function authenticate(mode, form) {
@@ -871,3 +877,4 @@ async function start() {
 }
 
 start();
+

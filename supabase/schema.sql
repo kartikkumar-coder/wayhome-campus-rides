@@ -590,7 +590,7 @@ begin
     where trip_id = p_trip_id and status = 'PENDING';
   return pg_catalog.jsonb_build_object('ok', true);
 end;
-$;
+$$;
 
 create or replace function public.report_ride(p_payload jsonb)
 returns jsonb

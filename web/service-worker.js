@@ -1,9 +1,9 @@
-const CACHE_NAME = 'wayhome-shell-v5';
+const CACHE_NAME = 'wayhome-shell-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
-  './app.js?v=5',
+  './app.js?v=6',
   './manifest.webmanifest',
   './wayhome-icon.svg',
 ];

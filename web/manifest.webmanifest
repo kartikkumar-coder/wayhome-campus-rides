@@ -1,0 +1,19 @@
+{
+  "name": "Wayhome Campus Rides",
+  "short_name": "Wayhome",
+  "description": "A campus verified departure board for shared term break rides.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f2f5f2",
+  "theme_color": "#162c40",
+  "icons": [
+    {
+      "src": "wayhome-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 const app = document.querySelector('#app');
 const toastEl = document.querySelector('#toast');
 const config = window.RIDE_CONFIG || {};
+let installPromptEvent = null;
 const DESTINATIONS = [
   'Bhubaneswar Railway Station',
   'Biju Patnaik Airport',
@@ -11,13 +12,22 @@ const state = {
   message: '',
   pendingEmail: '',
   user: null,
+  demo: false,
+  canInstall: false,
+  demoRequests: {},
+  demoReports: [],
   trips: [],
   activity: { hostedTrips: [], riderRequests: [] },
   destination: 'all',
   timeWindow: 'all',
+  matchDestination: DESTINATIONS[0],
+  preferredDeparture: dateInputValue(new Date(Date.now() + 2 * 3600000)),
+  matchFlexMinutes: '120',
+  matchActive: false,
   page: 'board',
   modal: null,
   modalTrip: null,
+  modalReturnTo: null,
   loading: false,
 };
 
@@ -146,6 +156,56 @@ function plural(number, singular, pluralForm = `${singular}s`) {
   return `${number} ${number === 1 ? singular : pluralForm}`;
 }
 
+function sampleTrips() {
+  const departure = (minutesFromNow) => new Date(Date.now() + minutesFromNow * 60000).toISOString();
+  return [
+    {
+      id: 'sample-host-ride', destination: DESTINATIONS[0], departureAt: departure(105),
+      pickupPoint: 'Main Gate · north side', seatsTotal: 3, seatsAvailable: 2, groupSize: 2,
+      hostUserId: 'sample-user', hostName: 'Maya Das', note: 'Two bags fit in the boot.', status: 'OPEN', pendingCount: 1,
+    },
+    {
+      id: 'sample-airport-ride', destination: DESTINATIONS[1], departureAt: departure(145),
+      pickupPoint: 'Hostel 7 entrance', seatsTotal: 2, seatsAvailable: 1, groupSize: 2,
+      hostUserId: 'sample-host-2', hostName: 'Ishita Rao', note: 'Leaving after the 4 pm lecture.', status: 'OPEN',
+    },
+    {
+      id: 'sample-station-ride', destination: DESTINATIONS[0], departureAt: departure(210),
+      pickupPoint: 'Central library steps', seatsTotal: 3, seatsAvailable: 3, groupSize: 1,
+      hostUserId: 'sample-host-3', hostName: 'Dev Behera', note: 'Flexible by about 20 minutes.', status: 'OPEN',
+    },
+    {
+      id: 'sample-cuttack-ride', destination: DESTINATIONS[2], departureAt: departure(310),
+      pickupPoint: 'Main Gate · north side', seatsTotal: 2, seatsAvailable: 2, groupSize: 1,
+      hostUserId: 'sample-host-4', hostName: 'Kabir Mohanty', note: '', status: 'OPEN',
+    },
+  ];
+}
+
+function enterDemo() {
+  state.demo = true;
+  state.user = { sub: 'sample-user', name: 'Maya Das', email: 'maya@example.demo' };
+  state.trips = sampleTrips();
+  state.demoRequests = {
+    'sample-host-ride': [{
+      tripId: 'sample-host-ride', riderId: 'sample-rider', riderName: 'Arjun Patnaik',
+      riderEmail: 'arjun@example.demo', note: 'One backpack. I can meet at the north gate.',
+      status: 'PENDING', createdAt: new Date().toISOString(),
+    }],
+  };
+  state.demoReports = [];
+  state.activity = {
+    hostedTrips: [{ ...state.trips[0], pendingCount: 1 }],
+    riderRequests: [],
+  };
+  state.page = 'board';
+  state.destination = 'all';
+  state.timeWindow = 'all';
+  state.matchActive = false;
+  state.message = '';
+  render();
+}
+
 function authView() {
   const isConfirm = state.authMode === 'confirm';
   const signingUp = state.authMode === 'signup';
@@ -191,6 +251,7 @@ function authView() {
             `}
             <p class="form-message" role="alert">${escapeHtml(state.message)}</p>
           </form>
+          <div class="demo-entry"><span class="demo-entry-rule" aria-hidden="true"></span><div><strong>Just looking around?</strong><span>Explore sample rides and try the matching flow.</span></div><button class="secondary-button full-button" type="button" data-action="demo">Explore the sample board</button><p>This preview uses sample data. Nothing is sent to real riders.</p></div>
           <p class="privacy-note"><strong>Campus verified.</strong> Pickup details are shared with confirmed ride participants. Wayhome never takes payment or tracks your live location.</p>
         </div>
       </section>
@@ -200,6 +261,7 @@ function authView() {
 function tripCard(trip, index) {
   const mine = trip.hostUserId === state.user?.sub;
   const request = state.activity.riderRequests.find((item) => item.tripId === trip.id);
+  const timing = state.matchActive ? matchTiming(trip) : null;
   const featured = index === 0 ? ' featured' : '';
   const badge = request
     ? `<span class="status-tag ${request.requestStatus === 'PENDING' ? 'pending' : ''}">${request.requestStatus === 'CONFIRMED' ? 'Seat confirmed' : request.requestStatus === 'PENDING' ? 'Request sent' : 'Request declined'}</span>`
@@ -212,7 +274,7 @@ function tripCard(trip, index) {
   const groupSize = Math.max(1, Number(trip.groupSize) || 1);
   return `
     <article class="trip-card${featured}" data-trip-card="${escapeHtml(trip.id)}">
-      <div class="card-topline"><span class="route-tag">${mine ? 'Your ride' : 'Campus ride'}</span>${badge}</div>
+      <div class="card-topline"><span class="route-tag">${state.matchActive && index === 0 ? 'Closest match' : mine ? 'Your ride' : 'Campus ride'}</span>${badge}</div>
       <div class="card-main">
         <div class="time-block"><time class="departure-time">${escapeHtml(dateTime(trip.departureAt, 'time'))}</time><span class="departure-date">${escapeHtml(dateTime(trip.departureAt, 'date'))}</span></div>
         <div><h3 class="card-destination">${escapeHtml(trip.destination)}</h3><div class="card-muted">${groupSize > 1 ? `${groupSize} heading this way` : 'A ride is getting started'}</div></div>
@@ -225,6 +287,7 @@ function tripCard(trip, index) {
         <span class="seat-block"><span class="seat-count">${escapeHtml(trip.seatsAvailable)}</span><span class="seat-label">${trip.seatsAvailable === 1 ? 'seat left' : 'seats left'}</span></span>
       </div>
       <div class="card-actions">${button}${mine && trip.status === 'OPEN' ? `<button class="quiet-button" type="button" data-action="cancel" data-trip-id="${escapeHtml(trip.id)}">Cancel ride</button>` : !mine && !request ? `<button class="quiet-button" type="button" data-action="report" data-trip-id="${escapeHtml(trip.id)}">Report</button>` : ''}</div>
+      ${timing ? `<div class="timing-fit${timing.inside ? ' in-window' : ' outside-window'}"><span class="timing-fit-mark" aria-hidden="true"></span><span>${timing.inside ? 'Within your time window' : 'Outside your window'} <strong>${escapeHtml(timing.label)}</strong></span></div>` : ''}
       ${trip.note ? `<div class="match-strip"><span class="match-mark"></span><span>${escapeHtml(trip.note)}</span></div>` : `<div class="match-strip"><span class="match-mark"></span><span>${groupSize > 1 ? `${plural(groupSize, 'traveler')} on this departure` : 'Be the first to join this departure'}</span></div>`}
     </article>`;
 }
@@ -232,12 +295,36 @@ function tripCard(trip, index) {
 function filteredTrips() {
   const now = Date.now();
   return state.trips.filter((trip) => {
+    if (trip.status !== 'OPEN' || Number(trip.seatsAvailable) < 1) return false;
     if (state.destination !== 'all' && trip.destination !== state.destination) return false;
     const diff = Date.parse(trip.departureAt) - now;
     if (state.timeWindow === '24h' && diff > 86400000) return false;
     if (state.timeWindow === '7d' && diff > 7 * 86400000) return false;
     return diff > 0;
+  }).sort((a, b) => {
+    if (state.matchActive) {
+      const target = Date.parse(state.preferredDeparture);
+      const delta = Math.abs(Date.parse(a.departureAt) - target) - Math.abs(Date.parse(b.departureAt) - target);
+      if (delta) return delta;
+      return Number(b.seatsAvailable) - Number(a.seatsAvailable);
+    }
+    return Date.parse(a.departureAt) - Date.parse(b.departureAt);
   });
+}
+
+function matchTiming(trip) {
+  const minutes = Math.round((Date.parse(trip.departureAt) - Date.parse(state.preferredDeparture)) / 60000);
+  const distance = Math.abs(minutes);
+  const flex = Number(state.matchFlexMinutes) || 120;
+  let distanceLabel;
+  if (distance < 1) distanceLabel = 'at your preferred time';
+  else if (distance < 60) distanceLabel = `${distance} min ${minutes < 0 ? 'before' : 'after'} your preferred time`;
+  else {
+    const hours = Math.floor(distance / 60);
+    const mins = distance % 60;
+    distanceLabel = `${hours}${mins ? `h ${mins}m` : 'h'} ${minutes < 0 ? 'before' : 'after'} your preferred time`;
+  }
+  return { inside: distance <= flex, label: distanceLabel };
 }
 
 function departureGroups(trips) {
@@ -257,7 +344,13 @@ function departureGroups(trips) {
     }
     groups.get(key).trips.push(trip);
   }
-  return [...groups.values()].sort((a, b) => a.startAt - b.startAt);
+  return [...groups.values()].sort((a, b) => {
+    if (state.matchActive) {
+      const target = Date.parse(state.preferredDeparture);
+      return Math.abs(Date.parse(a.trips[0].departureAt) - target) - Math.abs(Date.parse(b.trips[0].departureAt) - target);
+    }
+    return a.startAt - b.startAt;
+  });
 }
 
 function timeWindowLabel(startAt, endAt) {
@@ -275,19 +368,28 @@ function boardView() {
       <section class="board-hero">
         <div>
           <div class="eyebrow">Term break · campus departures</div>
-          <h1>Same way home.<br>Better together.</h1>
-          <p>See who’s heading to the same station or airport. Join a departure or start one from your campus pickup point.</p>
+          <h1>Leave together.<br>Arrive with a plan.</h1>
+          <p>Find a campus ride to your station or airport. Wayhome puts the closest route and departure times first.</p>
         </div>
         <div class="hero-stat"><span class="hero-stat-number">${trips.length}</span><span class="hero-stat-label">${trips.length === 1 ? 'ride open on your board' : 'rides open on your board'}${totalTravelers ? `<br>${totalTravelers} people on the way` : ''}</span></div>
       </section>
+      <form class="match-finder" data-form="match-search">
+        <div class="match-finder-copy"><span class="match-finder-icon" aria-hidden="true">↗</span><div><h2>Find your closest ride</h2><p>Choose where you’re going and when you’d like to leave.</p></div></div>
+        <div class="match-finder-fields">
+          <div class="field"><label for="match-destination">Your destination</label><select id="match-destination" name="destination" required>${DESTINATIONS.map((destination) => `<option value="${escapeHtml(destination)}" ${state.matchDestination === destination ? 'selected' : ''}>${escapeHtml(destination)}</option>`).join('')}</select></div>
+          <div class="field"><label for="match-departure">Leave around</label><input id="match-departure" name="preferredDeparture" type="datetime-local" value="${escapeHtml(state.preferredDeparture)}" required></div>
+          <div class="field"><label for="match-flex">I can be flexible by</label><select id="match-flex" name="flexMinutes"><option value="60" ${state.matchFlexMinutes === '60' ? 'selected' : ''}>1 hour</option><option value="120" ${state.matchFlexMinutes === '120' ? 'selected' : ''}>2 hours</option><option value="240" ${state.matchFlexMinutes === '240' ? 'selected' : ''}>4 hours</option></select></div>
+          <button class="primary-button match-submit" type="submit">Find matching rides</button>
+        </div>
+        ${state.matchActive ? `<div class="match-finder-foot"><p role="status">Showing ${trips.length} route ${trips.length === 1 ? 'option' : 'options'}, sorted by departure time fit. Times are local to you.</p><button class="text-button" type="button" data-action="clear-match">Show all departures</button></div>` : `<div class="match-finder-foot"><p>Matches use your destination and selected time window. Your location is never tracked.</p><span class="privacy-pill"><span aria-hidden="true">✓</span> Campus verified</span></div>`}
+      </form>
       <section class="board-tools" aria-label="Ride board tools">
         <div class="filter-row">
-          <div class="field"><label for="filter-destination">Going to</label><select id="filter-destination" data-filter="destination"><option value="all">All destinations</option>${DESTINATIONS.map((destination) => `<option value="${escapeHtml(destination)}" ${state.destination === destination ? 'selected' : ''}>${escapeHtml(destination)}</option>`).join('')}</select></div>
           <div class="field"><label for="filter-time">Leaving</label><select id="filter-time" data-filter="timeWindow"><option value="all" ${state.timeWindow === 'all' ? 'selected' : ''}>Any time</option><option value="24h" ${state.timeWindow === '24h' ? 'selected' : ''}>Next 24 hours</option><option value="7d" ${state.timeWindow === '7d' ? 'selected' : ''}>Next 7 days</option></select></div>
         </div>
-        <button class="primary-button" type="button" data-action="create-trip">+ Post a ride</button>
+        <button class="secondary-button" type="button" data-action="create-trip">Post a ride</button>
       </section>
-      <div class="board-label"><h2>Departures from campus</h2><p>${trips.length ? `${trips.length} ${trips.length === 1 ? 'ride' : 'rides'} · grouped by destination and two-hour window` : 'New rides appear here as people post them'}</p></div>
+      <div class="board-label"><h2>${state.matchActive ? 'Closest shared departures' : 'Departures from campus'}</h2><p>${trips.length ? `${trips.length} ${trips.length === 1 ? 'ride' : 'rides'}${state.matchActive ? ' · ranked by time fit' : ' · grouped by route and time'}` : 'New rides appear here as people post them'}</p></div>
       ${state.loading ? '<div class="loading-state">Finding campus departures…</div>' : trips.length ? groups.map((group) => {
         const firstCardIndex = trips.indexOf(group.trips[0]);
         const travelers = group.trips.reduce((sum, trip) => sum + (Number(trip.groupSize) || 1), 0);
@@ -351,9 +453,10 @@ function modalView() {
 function appView() {
   const content = state.page === 'rides' ? myRidesView() : boardView();
   return `<div class="app-shell">
+    ${state.demo ? `<aside class="demo-notice" role="status"><span class="demo-live-mark" aria-hidden="true"></span><span><strong>Preview mode</strong> Sample data only. No real rides or requests are being sent.</span><button class="text-button" type="button" data-action="exit-demo">Exit preview</button></aside>` : ''}
     <header class="topbar">
       <div class="topbar-left"><a class="brand" href="#board" data-action="nav" data-page="board"><span class="brand-mark" aria-hidden="true">W</span><span>wayhome</span></a><nav class="nav-tabs" aria-label="Main navigation"><button class="nav-button" type="button" aria-current="${state.page === 'board' ? 'page' : 'false'}" data-action="nav" data-page="board">Departure board</button><button class="nav-button" type="button" aria-current="${state.page === 'rides' ? 'page' : 'false'}" data-action="nav" data-page="rides">My rides</button></nav></div>
-      <div class="topbar-right"><div class="profile-chip"><span class="avatar" aria-hidden="true">${escapeHtml(initials(state.user?.name))}</span><span>${escapeHtml(state.user?.name || 'Campus rider')}</span></div><button class="quiet-button" type="button" data-action="signout">Sign out</button></div>
+      <div class="topbar-right"><div class="profile-chip"><span class="avatar" aria-hidden="true">${escapeHtml(initials(state.user?.name))}</span><span>${escapeHtml(state.user?.name || 'Campus rider')}</span></div><button class="install-button" type="button" data-action="install-app" ${state.canInstall ? '' : 'hidden'}>Install Wayhome</button><button class="quiet-button" type="button" data-action="signout">${state.demo ? 'Exit preview' : 'Sign out'}</button></div>
     </header>
     ${content}
     ${modalView()}
@@ -369,7 +472,9 @@ async function loadRequests(tripId) {
   const container = document.querySelector('#request-list');
   if (!container) return;
   try {
-    const data = await api(`/trips/${encodeURIComponent(tripId)}/requests`);
+    const data = state.demo
+      ? { requests: state.demoRequests[tripId] || [] }
+      : await api(`/trips/${encodeURIComponent(tripId)}/requests`);
     if (!document.querySelector('#request-list')) return;
     if (!data.requests.length) {
       container.innerHTML = '<div class="empty-state"><h3>No seat requests yet</h3><p>When a campus rider requests this departure, you can review it here.</p></div>';
@@ -383,6 +488,11 @@ async function loadRequests(tripId) {
 
 async function refreshData() {
   if (!state.user) return;
+  if (state.demo) {
+    state.loading = false;
+    render();
+    return;
+  }
   state.loading = true;
   render();
   try {
@@ -398,6 +508,7 @@ async function refreshData() {
 }
 
 function openModal(name, trip = null) {
+  state.modalReturnTo = document.activeElement;
   state.modal = name;
   state.modalTrip = trip;
   render();
@@ -406,9 +517,12 @@ function openModal(name, trip = null) {
 }
 
 function closeModal() {
+  const returnTo = state.modalReturnTo;
   state.modal = null;
   state.modalTrip = null;
+  state.modalReturnTo = null;
   render();
+  if (returnTo?.isConnected) returnTo.focus();
 }
 
 async function authenticate(mode, form) {
@@ -496,11 +610,39 @@ app.addEventListener('click', async (event) => {
     state.message = '';
     return render();
   }
+  if (action === 'demo') return enterDemo();
+  if (action === 'exit-demo') {
+    state.demo = false;
+    state.user = null;
+    state.trips = [];
+    state.activity = { hostedTrips: [], riderRequests: [] };
+    state.demoRequests = {};
+    state.demoReports = [];
+    state.page = 'board';
+    state.authMode = 'signin';
+    return render();
+  }
+  if (action === 'clear-match') {
+    state.matchActive = false;
+    state.destination = 'all';
+    return render();
+  }
+  if (action === 'install-app') {
+    if (!installPromptEvent) return;
+    installPromptEvent.prompt();
+    const { outcome } = await installPromptEvent.userChoice;
+    installPromptEvent = null;
+    state.canInstall = false;
+    render();
+    showToast(outcome === 'accepted' ? 'Wayhome added to your home screen.' : 'You can install Wayhome from your browser menu.');
+    return;
+  }
   if (action === 'nav') {
     state.page = trigger.dataset.page;
     if (state.page === 'board') {
       state.destination = 'all';
       state.timeWindow = 'all';
+      state.matchActive = false;
     }
     return render();
   }
@@ -508,8 +650,11 @@ app.addEventListener('click', async (event) => {
     sessionStorage.removeItem(tokenKey);
     sessionStorage.removeItem('wayhome.refreshToken');
     state.user = null;
+    state.demo = false;
     state.trips = [];
     state.activity = { hostedTrips: [], riderRequests: [] };
+    state.demoRequests = {};
+    state.demoReports = [];
     state.authMode = 'signin';
     state.message = '';
     return render();
@@ -529,6 +674,13 @@ app.addEventListener('click', async (event) => {
   }
   if (action === 'cancel') {
     if (!window.confirm('Cancel this ride? Riders will no longer be able to request a seat.')) return;
+    if (state.demo) {
+      const trip = state.trips.find((item) => item.id === trigger.dataset.tripId);
+      if (trip) trip.status = 'CANCELLED';
+      state.activity.hostedTrips = state.activity.hostedTrips.map((item) => item.id === trigger.dataset.tripId ? { ...item, status: 'CANCELLED' } : item);
+      showToast('Sample ride cancelled in this preview.');
+      return refreshData();
+    }
     try {
       await api(`/trips/${encodeURIComponent(trigger.dataset.tripId)}/cancel`, { method: 'PATCH' });
       showToast('Ride cancelled.');
@@ -536,6 +688,24 @@ app.addEventListener('click', async (event) => {
     } catch (error) { showToast(error.message, true); }
   }
   if (action === 'decide') {
+    if (state.demo) {
+      const request = (state.demoRequests[trigger.dataset.tripId] || []).find((item) => item.riderId === trigger.dataset.riderId);
+      const trip = state.trips.find((item) => item.id === trigger.dataset.tripId);
+      if (!request || !trip) return;
+      request.status = trigger.dataset.status;
+      if (request.status === 'CONFIRMED') {
+        trip.seatsAvailable = Math.max(0, Number(trip.seatsAvailable) - 1);
+        trip.groupSize = Number(trip.groupSize || 1) + 1;
+        if (trip.seatsAvailable === 0) trip.status = 'FULL';
+      }
+      state.activity.hostedTrips = state.activity.hostedTrips.map((item) => item.id === trip.id
+        ? { ...item, ...trip, pendingCount: Math.max(0, Number(item.pendingCount || 0) - 1) }
+        : item);
+      showToast(request.status === 'CONFIRMED' ? 'Sample seat confirmed. Contact is revealed in the preview.' : 'Sample request declined.');
+      await refreshData();
+      if (state.modal === 'manage' && state.modalTrip) loadRequests(state.modalTrip.id);
+      return;
+    }
     try {
       await api(`/trips/${encodeURIComponent(trigger.dataset.tripId)}/requests/${encodeURIComponent(trigger.dataset.riderId)}`, { method: 'PATCH', body: { status: trigger.dataset.status } });
       showToast(trigger.dataset.status === 'CONFIRMED' ? 'Seat confirmed. The rider can now see your contact.' : 'Request declined.');
@@ -558,11 +728,59 @@ app.addEventListener('submit', async (event) => {
   }
   try {
     const values = Object.fromEntries(new FormData(form).entries());
-    if (kind === 'create-trip') {
+    if (kind === 'match-search') {
+      state.matchDestination = values.destination;
+      state.preferredDeparture = values.preferredDeparture;
+      state.matchFlexMinutes = values.flexMinutes;
+      state.destination = values.destination;
+      state.timeWindow = 'all';
+      state.matchActive = true;
+      render();
+    } else if (kind === 'create-trip' && state.demo) {
+      const trip = {
+        id: `sample-${crypto.randomUUID()}`,
+        destination: values.destination,
+        departureAt: new Date(values.departureAt).toISOString(),
+        pickupPoint: values.pickupPoint.trim(),
+        seatsTotal: Number(values.seatsTotal),
+        seatsAvailable: Number(values.seatsTotal),
+        groupSize: 1,
+        hostUserId: state.user.sub,
+        hostName: state.user.name,
+        note: values.note.trim(),
+        status: 'OPEN',
+      };
+      state.trips.push(trip);
+      state.activity.hostedTrips.unshift({ ...trip, pendingCount: 0 });
+      state.destination = 'all';
+      state.timeWindow = 'all';
+      state.matchActive = false;
+      state.modal = null;
+      state.modalTrip = null;
+      showToast('Sample ride added to this preview.');
+      await refreshData();
+    } else if (kind === 'create-trip') {
       await api('/trips', { method: 'POST', body: { ...values, departureAt: new Date(values.departureAt).toISOString(), seatsTotal: Number(values.seatsTotal) } });
       state.modal = null;
       state.modalTrip = null;
       showToast('Ride posted to the departure board.');
+      await refreshData();
+    } else if (kind === 'join-ride' && state.demo) {
+      const trip = state.modalTrip;
+      const request = {
+        tripId: trip.id,
+        destination: trip.destination,
+        departureAt: trip.departureAt,
+        pickupPoint: trip.pickupPoint,
+        hostName: trip.hostName,
+        hostEmail: 'host@example.demo',
+        requestStatus: 'PENDING',
+        note: values.note.trim(),
+      };
+      state.activity.riderRequests.unshift(request);
+      state.modal = null;
+      state.modalTrip = null;
+      showToast('Sample seat request added to this preview.');
       await refreshData();
     } else if (kind === 'join-ride') {
       await api(`/trips/${encodeURIComponent(state.modalTrip.id)}/requests`, { method: 'POST', body: { note: values.note } });
@@ -570,6 +788,12 @@ app.addEventListener('submit', async (event) => {
       state.modalTrip = null;
       showToast('Seat request sent to the host.');
       await refreshData();
+    } else if (kind === 'report-ride' && state.demo) {
+      state.demoReports.push({ tripId: state.modalTrip.id, reason: values.reason, details: values.details.trim() });
+      state.modal = null;
+      state.modalTrip = null;
+      showToast('Sample report recorded in this preview only.');
+      render();
     } else if (kind === 'report-ride') {
       await api('/reports', { method: 'POST', body: { tripId: state.modalTrip.id, reason: values.reason, details: values.details } });
       state.modal = null;
@@ -588,8 +812,49 @@ app.addEventListener('submit', async (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && state.modal) closeModal();
+  if (!state.modal) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeModal();
+    return;
+  }
+  if (event.key === 'Tab') {
+    const dialog = document.querySelector('[role="dialog"]');
+    const items = [...(dialog?.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])') || [])]
+      .filter((item) => item.getAttribute('aria-hidden') !== 'true');
+    if (!items.length) {
+      event.preventDefault();
+      return;
+    }
+    const first = items[0];
+    const last = items.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 });
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPromptEvent = event;
+  state.canInstall = true;
+  if (state.user) render();
+});
+
+window.addEventListener('appinstalled', () => {
+  installPromptEvent = null;
+  state.canInstall = false;
+  if (state.user) render();
+  showToast('Wayhome is ready from your home screen.');
+});
+
+if ('serviceWorker' in navigator && ['https:', 'http:'].includes(window.location.protocol)) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}));
+}
 
 async function start() {
   const token = sessionStorage.getItem(tokenKey);

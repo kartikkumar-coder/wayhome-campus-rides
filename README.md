@@ -5,11 +5,14 @@
 ## What it does
 
 - Groups upcoming campus rides by destination and departure time.
+- Ranks same-route departures against the rider’s preferred time and flexible window, with the timing difference shown on every result.
 - Lets a verified campus rider post a trip, request one seat, and accept or decline requests.
 - Confirms a seat with an atomic DynamoDB transaction so concurrent approvals cannot overbook the ride.
 - Shares host and rider email addresses only after the host confirms a seat.
 - Includes ride cancellation and a report option.
 - Keeps exact live location and payments out of the app.
+- Installs as a lightweight mobile web app and caches the interface shell for offline access.
+- Offers an interactive sample board for judges; preview actions stay local and never create real rides or reports.
 
 ## AWS architecture
 
@@ -57,21 +60,21 @@ aws cloudformation delete-stack --stack-name wayhome-campus-rides --region ap-so
 
 ## Local preview
 
-The frontend has no build step or third-party runtime dependency. To preview its sign-in screen:
+The frontend has no build step or third-party runtime dependency. Start it from the project directory:
 
 ```powershell
 python -m http.server 8080 --directory web
 ```
 
-Open `http://localhost:8080`. Sign-in and ride data require an AWS deployment and its generated `web/config.js`.
+Open `http://localhost:8080` and choose **Explore the sample board** to try ride matching, seat requests, host approval, ride posting, and reporting without AWS credentials. Preview data stays in memory and disappears when you leave the preview. Real campus accounts and ride data require an AWS deployment and its generated `web/config.js`.
 
 ## Demo setup
 
-1. Open the deployed URL and create two accounts on the approved campus email domain. Confirm each account using the code sent to that inbox.
-2. Sign in as the host account, post a departure, and sign out.
-3. Sign in as the rider account, request a seat, then sign out.
-4. Sign in as the host, confirm the request, and show the updated seat count and confirmed rider contact.
-5. Show the report option and the My Rides view.
+1. If the AWS deployment is not ready, open the local preview and choose **Explore the sample board**. Show the closest-time match, request a seat, and confirm a sample request as the host.
+2. For the live flow, create two accounts on the approved campus email domain and confirm both addresses.
+3. As the host, post a departure and pickup point. As the rider, search for the same destination and preferred time, then request a seat.
+4. Return to the host account and confirm the request. Show the updated seat count and contact reveal.
+5. Show reporting, My rides, and the install option on a mobile-sized screen.
 
 Create dedicated evaluator accounts before submission. Put their credentials only in the private submission description when the form requires a login; never commit them to this public repository.
 

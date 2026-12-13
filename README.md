@@ -10,7 +10,7 @@ At term breaks, students and staff often book separate cabs to the same station 
 
 - Campus email/password accounts with email OTP confirmation.
 - A shared departure board backed by Supabase Postgres, not browser-local sample data.
-- Destination and departure-window matching, with closest-time matches ranked for a rider.
+- Destination matching with trips filtered to the rider’s selected departure window and sorted by closest time (one-hour flexibility by default).
 - Ride posts with a public campus pickup point, seat count, and optional note.
 - Seat requests with pickup confirmation and explicit contact-sharing consent.
 - Host approval and decline, with database locking to prevent confirming more seats than were offered.

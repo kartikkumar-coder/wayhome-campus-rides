@@ -22,7 +22,7 @@ const state = {
   timeWindow: 'all',
   matchDestination: DESTINATIONS[0],
   preferredDeparture: dateInputValue(new Date(Date.now() + 2 * 3600000)),
-  matchFlexMinutes: '120',
+  matchFlexMinutes: '60',
   matchActive: false,
   page: 'board',
   modal: null,
@@ -372,7 +372,13 @@ function filteredTrips() {
   return state.trips.filter((trip) => {
     if (trip.status !== 'OPEN' || Number(trip.seatsAvailable) < 1) return false;
     if (state.destination !== 'all' && trip.destination !== state.destination) return false;
-    const diff = Date.parse(trip.departureAt) - now;
+    const departureAt = Date.parse(trip.departureAt);
+    const diff = departureAt - now;
+    if (state.matchActive) {
+      const preferred = Date.parse(state.preferredDeparture);
+      const flexibility = Number(state.matchFlexMinutes) || 60;
+      if (!Number.isFinite(preferred) || !Number.isFinite(departureAt) || Math.abs(departureAt - preferred) > flexibility * 60000) return false;
+    }
     if (state.timeWindow === '24h' && diff > 86400000) return false;
     if (state.timeWindow === '7d' && diff > 7 * 86400000) return false;
     return diff > 0;
@@ -390,7 +396,7 @@ function filteredTrips() {
 function matchTiming(trip) {
   const minutes = Math.round((Date.parse(trip.departureAt) - Date.parse(state.preferredDeparture)) / 60000);
   const distance = Math.abs(minutes);
-  const flex = Number(state.matchFlexMinutes) || 120;
+  const flex = Number(state.matchFlexMinutes) || 60;
   let distanceLabel;
   if (distance < 1) distanceLabel = 'at your preferred time';
   else if (distance < 60) distanceLabel = `${distance} min ${minutes < 0 ? 'before' : 'after'} your preferred time`;
@@ -472,7 +478,7 @@ function boardView() {
           <header class="departure-group-head"><span class="group-route-mark" aria-hidden="true"></span><div><h3>${escapeHtml(group.destination)}</h3><p>${escapeHtml(dateTime(group.date, 'date'))} · ${escapeHtml(timeWindowLabel(group.startAt, group.endAt))}</p></div><span class="group-summary">${group.trips.length} ${group.trips.length === 1 ? 'departure' : 'departures'}<br>${travelers} ${travelers === 1 ? 'traveler' : 'travelers'}</span></header>
           <div class="trip-grid">${group.trips.map((trip, index) => tripCard(trip, firstCardIndex + index)).join('')}</div>
         </section>`;
-      }).join('') : `<section class="empty-state"><h3>There’s room to start a route.</h3><p>No rides match these filters yet. Post the time you’re leaving and campus riders can join your departure.</p><button class="primary-button" type="button" data-action="create-trip">Post the first ride</button></section>`}
+      }).join('') : `<section class="empty-state"><h3>${state.matchActive ? 'No rides in that time window yet' : 'There’s room to start a route.'}</h3><p>${state.matchActive ? 'Try widening your departure flexibility or clear the search to see all campus departures.' : 'No rides match these filters yet. Post the time you’re leaving and campus riders can join your departure.'}</p><button class="${state.matchActive ? 'quiet-button' : 'primary-button'}" type="button" data-action="${state.matchActive ? 'clear-match' : 'create-trip'}">${state.matchActive ? 'Show all departures' : 'Post the first ride'}</button></section>`}
     </main>`;
 }
 

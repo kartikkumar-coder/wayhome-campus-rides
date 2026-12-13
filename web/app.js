@@ -307,7 +307,6 @@ function authView() {
           <h2>${isConfirm ? 'Check your inbox' : signingUp ? 'Join the board' : 'Welcome back'}</h2>
           <p class="auth-panel-intro">${isConfirm ? `Enter the code we sent to <strong>${escapeHtml(state.pendingEmail)}</strong>.` : 'Sign in with your campus email to see verified rides and request a seat.'}</p>
           ${!authReady() ? '<p class="field-hint">Live rides need a Supabase project. Use the sample board now, or follow the setup guide in the repository README.</p>' : !Array.isArray(config.emailDomains) || !config.emailDomains.length ? '<p class="field-hint">The campus email domain still needs to be configured in GitHub repository variables.</p>' : ''}
-          ${!authReady() ? '<p class="field-hint">Live rides need a Supabase project. Use the sample board now, or follow the setup guide in the repository README.</p>' : !Array.isArray(config.emailDomains) || !config.emailDomains.length ? '<p class="field-hint">The campus email domain still needs to be configured in GitHub repository variables.</p>' : ''}
           ${!isConfirm ? `<div class="auth-tabs" role="group" aria-label="Account action">
             <button class="auth-tab" type="button" aria-pressed="${!signingUp}" data-action="auth-mode" data-mode="signin">Sign in</button>
             <button class="auth-tab" type="button" aria-pressed="${signingUp}" data-action="auth-mode" data-mode="signup">Create account</button>

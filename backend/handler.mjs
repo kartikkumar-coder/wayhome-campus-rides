@@ -161,13 +161,34 @@ async function createRequest(event, user) {
     createdAt: new Date().toISOString(),
   };
   try {
-    await db.send(new PutCommand({
-      TableName: table,
-      Item: request,
-      ConditionExpression: 'attribute_not_exists(PK)',
+    await db.send(new TransactWriteCommand({
+      TransactItems: [
+        {
+          ConditionCheck: {
+            TableName: table,
+            Key: tripKey(tripId),
+            ConditionExpression: '#status = :open AND seatsAvailable >= :one AND departureAt > :now',
+            ExpressionAttributeNames: { '#status': 'status' },
+            ExpressionAttributeValues: {
+              ':open': 'OPEN',
+              ':one': 1,
+              ':now': new Date().toISOString(),
+            },
+          },
+        },
+        {
+          Put: {
+            TableName: table,
+            Item: request,
+            ConditionExpression: 'attribute_not_exists(PK)',
+          },
+        },
+      ],
     }));
   } catch (error) {
-    if (error.name === 'ConditionalCheckFailedException') return fail(409, 'You already requested this ride.');
+    if (error.name === 'TransactionCanceledException' || error.name === 'ConditionalCheckFailedException') {
+      return fail(409, 'This ride changed or you already requested it. Refresh the board.');
+    }
     throw error;
   }
   return json(201, { request: { ...request, riderEmail: undefined } });

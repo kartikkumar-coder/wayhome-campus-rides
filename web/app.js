@@ -286,7 +286,7 @@ function tripCard(trip, index) {
         <span class="host-spacer"></span>
         <span class="seat-block"><span class="seat-count">${escapeHtml(trip.seatsAvailable)}</span><span class="seat-label">${trip.seatsAvailable === 1 ? 'seat left' : 'seats left'}</span></span>
       </div>
-      <div class="card-actions">${button}${mine && trip.status === 'OPEN' ? `<button class="quiet-button" type="button" data-action="cancel" data-trip-id="${escapeHtml(trip.id)}">Cancel ride</button>` : !mine && !request ? `<button class="quiet-button" type="button" data-action="report" data-trip-id="${escapeHtml(trip.id)}">Report</button>` : ''}</div>
+      <div class="card-actions">${button}${mine && trip.status === 'OPEN' ? `<button class="quiet-button" type="button" data-action="cancel" data-trip-id="${escapeHtml(trip.id)}">Cancel ride</button>` : !mine ? `<button class="quiet-button" type="button" data-action="report" data-trip-id="${escapeHtml(trip.id)}">Report</button>` : ''}</div>
       ${timing ? `<div class="timing-fit${timing.inside ? ' in-window' : ' outside-window'}"><span class="timing-fit-mark" aria-hidden="true"></span><span>${timing.inside ? 'Within your time window' : 'Outside your window'} <strong>${escapeHtml(timing.label)}</strong></span></div>` : ''}
       ${trip.note ? `<div class="match-strip"><span class="match-mark"></span><span>${escapeHtml(trip.note)}</span></div>` : `<div class="match-strip"><span class="match-mark"></span><span>${groupSize > 1 ? `${plural(groupSize, 'traveler')} on this departure` : 'Be the first to join this departure'}</span></div>`}
     </article>`;
@@ -877,4 +877,3 @@ async function start() {
 }
 
 start();
-

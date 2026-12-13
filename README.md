@@ -7,6 +7,7 @@
 - Groups upcoming campus rides by destination and departure time.
 - Ranks same-route departures against the rider’s preferred time and flexible window, with the timing difference shown on every result.
 - Lets a verified campus rider post a trip, request one seat, and accept or decline requests.
+- Checks a ride and its open seat in the same transaction as each seat request, so a cancellation cannot race with a new request.
 - Confirms a seat with an atomic DynamoDB transaction so concurrent approvals cannot overbook the ride.
 - Shares host and rider email addresses only after the host confirms a seat.
 - Includes ride cancellation and a report option.
@@ -100,7 +101,7 @@ Create dedicated evaluator accounts before submission. Put their credentials onl
 
 - The API is protected by a Cognito user-pool authorizer. Lambda also checks that the email is verified and belongs to the configured campus domain.
 - The web bucket is private and readable through CloudFront’s signed S3 origin requests.
-- Seat confirmation is a DynamoDB transaction with conditions on both the ride and the pending request.
+- Seat requests verify the ride is still open inside the write transaction; host confirmation checks both the open seat and pending request in one transaction.
 - Contact email is omitted from the departure board and returned only for confirmed participants.
 - The DynamoDB table uses on-demand billing. The CloudFront distribution uses the lowest price class. Avoid adding always-on paid services for this MVP.
 - Create an AWS budget alert in the account. Never commit credentials or `.env` files.

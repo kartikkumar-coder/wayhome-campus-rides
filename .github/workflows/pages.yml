@@ -40,6 +40,8 @@ jobs:
               for item in os.environ.get("WAYHOME_CAMPUS_DOMAINS", "").split(",")
               if item.strip()
           ]
+          if not domains:
+              domains = ["kiit.ac.in"]
           config = {
               "supabaseUrl": os.environ.get("WAYHOME_SUPABASE_URL", "").strip(),
               "anonKey": os.environ.get("WAYHOME_SUPABASE_KEY", "").strip(),
@@ -49,8 +51,6 @@ jobs:
               "window.RIDE_CONFIG = " + json.dumps(config) + ";\n",
               encoding="utf-8",
           )
-          if not config["emailDomains"]:
-              config["emailDomains"] = ["kiit.ac.in"]
           if not all([config["supabaseUrl"], config["anonKey"]]):
               print("::warning::Supabase URL/key Actions variables are incomplete; the sample board will remain available.")
           PY

@@ -74,20 +74,22 @@ async function listTrips(event) {
   const requested = event.queryStringParameters?.destination;
   if (requested && !DESTINATIONS.includes(requested)) return fail(400, 'Choose a listed destination.');
   const destinations = requested ? [requested] : DESTINATIONS;
+  const now = new Date();
+  const afterNow = `${now.toISOString()}#~`;
   const results = await Promise.all(destinations.map((destination) => db.send(new QueryCommand({
     TableName: table,
     IndexName: 'DestinationDepartureIndex',
-    KeyConditionExpression: 'GSI1PK = :destination',
-    ExpressionAttributeValues: { ':destination': `DEST#${destination}` },
+    KeyConditionExpression: 'GSI1PK = :destination AND GSI1SK > :afterNow',
+    ExpressionAttributeValues: { ':destination': `DEST#${destination}`, ':afterNow': afterNow },
     ScanIndexForward: true,
     Limit: 50,
   }))));
-  const now = Date.now();
+  const nowMs = now.getTime();
   const trips = results.flatMap((result) => result.Items || [])
-    .filter((trip) => trip.status === 'OPEN' && trip.seatsAvailable > 0 && Date.parse(trip.departureAt) > now)
+    .filter((trip) => trip.status === 'OPEN' && trip.seatsAvailable > 0 && Date.parse(trip.departureAt) > nowMs)
     .sort((a, b) => a.departureAt.localeCompare(b.departureAt))
     .slice(0, 60)
-    .map(({ hostEmail, ...trip }) => ({
+    .map(({ hostEmail, hostContactConsentAt, ...trip }) => ({
       ...trip,
       groupSize: 1 + trip.seatsTotal - trip.seatsAvailable,
     }));
@@ -131,7 +133,7 @@ async function createTrip(event, user) {
     createdAt: new Date().toISOString(),
   };
   await db.send(new PutCommand({ TableName: table, Item: item, ConditionExpression: 'attribute_not_exists(PK)' }));
-  const { hostEmail, ...publicTrip } = item;
+  const { hostEmail, hostContactConsentAt, ...publicTrip } = item;
   return json(201, { trip: { ...publicTrip, groupSize: 1 } });
 }
 
@@ -341,13 +343,12 @@ async function getMyActivity(user) {
     IndexName: 'UserActivityIndex',
     KeyConditionExpression: 'GSI2PK = :user',
     ExpressionAttributeValues: { ':user': `USER#${user.id}` },
-    ScanIndexForward: true,
+    ScanIndexForward: false,
     Limit: 100,
   }));
-  const hostedTrips = [];
-  const riderRequests = [];
-  for (const item of response.Items || []) {
-    if (item.entity === 'TRIP') {
+  const items = response.Items || [];
+  const [hostedTrips, riderRequests] = await Promise.all([
+    Promise.all(items.filter((item) => item.entity === 'TRIP').map(async (item) => {
       const pendingCount = await db.send(new QueryCommand({
         TableName: table,
         KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
@@ -357,12 +358,13 @@ async function getMyActivity(user) {
         Select: 'COUNT',
       }));
       const { hostEmail, ...publicTrip } = item;
-      hostedTrips.push({ ...publicTrip, pendingCount: pendingCount.Count || 0 });
-    } else if (item.entity === 'REQUEST') {
+      return { ...publicTrip, pendingCount: pendingCount.Count || 0 };
+    })),
+    Promise.all(items.filter((item) => item.entity === 'REQUEST').map(async (item) => {
       const trip = (await db.send(new GetCommand({ TableName: table, Key: tripKey(item.tripId) }))).Item;
-      if (!trip) continue;
+      if (!trip) return null;
       const confirmed = item.status === 'CONFIRMED';
-      riderRequests.push({
+      return {
         tripId: item.tripId,
         requestStatus: item.status,
         requestNote: item.note,
@@ -372,10 +374,12 @@ async function getMyActivity(user) {
         tripStatus: trip.status,
         hostName: trip.hostName,
         hostEmail: confirmed ? trip.hostEmail : undefined,
-      });
-    }
-  }
-  return json(200, { hostedTrips, riderRequests });
+      };
+    })),
+  ]);
+  hostedTrips.sort((a, b) => a.departureAt.localeCompare(b.departureAt));
+  riderRequests.sort((a, b) => a.departureAt.localeCompare(b.departureAt));
+  return json(200, { hostedTrips, riderRequests: riderRequests.filter(Boolean) });
 }
 
 export async function handler(event) {

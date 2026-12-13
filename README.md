@@ -102,6 +102,8 @@ Create dedicated evaluator accounts before submission. Put their credentials onl
 
 - The API is protected by a Cognito user-pool authorizer. Lambda also checks that the email is verified and belongs to the configured campus domain.
 - The web bucket is private and readable through CloudFront’s signed S3 origin requests.
+- The departure index queries from the current time, so old trips cannot consume the board’s result limit.
+- The activity index retrieves hosted rides and rider requests without a full-table scan.
 - Seat requests verify the ride is still open inside the write transaction; host confirmation checks both the open seat and pending request in one transaction.
 - Contact email is omitted from the departure board and returned only for confirmed participants.
 - Hosts and riders explicitly agree before contact is shared; the API records each consent time and only reveals email after a seat is confirmed.

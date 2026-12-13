@@ -232,9 +232,9 @@ function authView() {
           <div class="eyebrow">A smaller trip, together</div>
           <h2>${isConfirm ? 'Check your inbox' : signingUp ? 'Join the board' : 'Welcome back'}</h2>
           <p class="auth-panel-intro">${isConfirm ? `Enter the code we sent to <strong>${escapeHtml(state.pendingEmail)}</strong>.` : 'Sign in with your campus email to see verified rides and request a seat.'}</p>
-          ${!isConfirm ? `<div class="auth-tabs" role="tablist" aria-label="Account action">
-            <button class="auth-tab" type="button" role="tab" aria-selected="${!signingUp}" data-action="auth-mode" data-mode="signin">Sign in</button>
-            <button class="auth-tab" type="button" role="tab" aria-selected="${signingUp}" data-action="auth-mode" data-mode="signup">Create account</button>
+          ${!isConfirm ? `<div class="auth-tabs" role="group" aria-label="Account action">
+            <button class="auth-tab" type="button" aria-pressed="${!signingUp}" data-action="auth-mode" data-mode="signin">Sign in</button>
+            <button class="auth-tab" type="button" aria-pressed="${signingUp}" data-action="auth-mode" data-mode="signup">Create account</button>
           </div>` : ''}
           <form class="form-stack" data-form="${mode}">
             ${isConfirm ? `
@@ -390,7 +390,7 @@ function boardView() {
         <button class="secondary-button" type="button" data-action="create-trip">Post a ride</button>
       </section>
       <div class="board-label"><h2>${state.matchActive ? 'Closest shared departures' : 'Departures from campus'}</h2><p>${trips.length ? `${trips.length} ${trips.length === 1 ? 'ride' : 'rides'}${state.matchActive ? ' · ranked by time fit' : ' · grouped by route and time'}` : 'New rides appear here as people post them'}</p></div>
-      ${state.loading ? '<div class="loading-state">Finding campus departures…</div>' : trips.length ? groups.map((group) => {
+      ${state.loading ? '<div class="loading-state" role="status">Finding campus departures…</div>' : trips.length ? groups.map((group) => {
         const firstCardIndex = trips.indexOf(group.trips[0]);
         const travelers = group.trips.reduce((sum, trip) => sum + (Number(trip.groupSize) || 1), 0);
         return `<section class="departure-group" aria-label="${escapeHtml(group.destination)}, ${escapeHtml(dateTime(group.date, 'date'))}, ${escapeHtml(timeWindowLabel(group.startAt, group.endAt))}">

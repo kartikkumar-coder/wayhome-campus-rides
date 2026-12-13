@@ -27,13 +27,17 @@ where key = 'campus_email_domains';
 
 For multiple official domains, list them all, for example '["kiit.ac.in","additional.official.domain"]'::jsonb. Add subdomains separately. The site checks the domain on sign-up, and the database trigger checks it again.
 
-## 3. Turn on code-based email confirmation
+## 3. Use the standard email confirmation link
 
-In **Authentication → Providers → Email**, enable email confirmations.
+1. Keep **Confirm email** enabled in **Authentication → Sign In / Providers → Email**.
+2. Leave the default **Confirm signup** email template in place. Wayhome now handles Supabase’s standard confirmation link and signs the rider in after they return to the site. No template editing is needed.
+3. In **Authentication → URL Configuration**, set **Site URL** to:
 
-Wayhome asks the rider to enter a code. In **Authentication → Email Templates → Confirm signup**, use the {{ .Token }} template variable in the email body (for example, <p>Your Wayhome code is {{ .Token }}</p>). If that template only sends a link, the in-app code form will not receive a code to enter.
+`https://kartikkumar-coder.github.io/wayhome-campus-rides/`
 
-For dependable hackathon delivery, configure a sender email/SMTP provider and try a real signup before judging.
+The app uses the Site URL fallback, so no extra redirect URL is needed. Do not disable email confirmation; that would allow unverified addresses to create ride accounts.
+
+Supabase’s built-in email sender only delivers to members of the Supabase organization and currently has a very low rate limit. For confirmations sent to other KIIT addresses, configure a custom SMTP provider. [Supabase SMTP setup](https://supabase.com/docs/guides/auth/auth-smtp).
 
 ## 4. Configure the GitHub Pages build
 
@@ -53,7 +57,7 @@ After adding or changing variables, run **Actions → Publish Wayhome to GitHub 
 
 Use two different accounts on the allowed campus domain and separate browser sessions:
 
-1. Create an account and verify the emailed code.
+1. Create an account, open the emailed confirmation link, and return to Wayhome.
 2. Post a ride from the first account.
 3. Request its seat from the second account and agree to the pickup and contact consent.
 4. Approve the request from the host account.
@@ -67,6 +71,6 @@ Reports are stored in public.ride_reports. Campus organizers review them in the 
 - **Live setup note on the sign-in screen:** Check that SUPABASE_URL and SUPABASE_ANON_KEY are set as GitHub Actions variables, then rerun the Pages workflow.
 - **Campus email domain has not been configured:** Confirm the SQL config row and the optional CAMPUS_EMAIL_DOMAINS override both include kiit.ac.in.
 - **Signup is rejected for the domain:** Check the exact domain of the campus email and the campus_email_domains JSON array.
-- **No code arrives:** Check spam and the Supabase email logs; configure SMTP if the default sender is rate-limited.
+- **No confirmation email arrives:** The built-in sender is limited to Supabase organization members; configure custom SMTP for KIIT student and judge addresses.
 - **Old static files appear:** Hard refresh the Pages site. The service worker cache is versioned on releases.
-- **Database calls are denied:** Confirm the full schema ran successfully and the Supabase email confirmation is complete.
+- **Database calls are denied:** Confirm the full schema ran successfully and the Supabase email confirmation is enabled and the Site URL is set to the Pages address.

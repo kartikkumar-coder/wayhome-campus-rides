@@ -90,8 +90,8 @@ function authError(data) {
   const message = String(data.msg || data.message || data.error_description || data.error || 'Sign-in could not be completed.');
   const lower = (code + ' ' + message).toLowerCase();
   if (lower.includes('invalid login credentials')) return 'Email or password was not accepted.';
-  if (lower.includes('email not confirmed') || lower.includes('email_not_confirmed')) return 'Confirm your campus email first. Enter the latest code we sent.';
-  if (lower.includes('otp') || lower.includes('token has expired') || lower.includes('invalid token')) return 'That confirmation code is invalid or expired. Check your latest email and try again.';
+  if (lower.includes('email not confirmed') || lower.includes('email_not_confirmed')) return 'Confirm your campus email with the link we sent, then sign in again.';
+  if (lower.includes('otp') || lower.includes('token has expired') || lower.includes('invalid token')) return 'That confirmation link has expired. Request a new confirmation email and try again.';
   if (lower.includes('weak password')) return 'Choose a password with at least 10 characters, a number, and an uppercase letter.';
   if (lower.includes('already registered') || lower.includes('user already exists')) return 'That email may already have an account. Try signing in.';
   return message.replace(/^.*?:\s*/, '').slice(0, 220);
@@ -116,6 +116,7 @@ async function authRequest(path, body = null, method = 'POST', token = '') {
 function setSession(result) {
   if (!result.access_token) throw new Error('Sign-in did not return a session. Try again.');
   sessionStorage.setItem(tokenKey, result.access_token);
+  sessionStorage.removeItem(refreshKey);
   if (result.refresh_token) sessionStorage.setItem(refreshKey, result.refresh_token);
   state.user = normalizeUser(result.user, result.access_token);
   state.demo = false;
@@ -305,27 +306,26 @@ function authView() {
         <div class="auth-panel">
           <div class="eyebrow">A smaller trip, together</div>
           <h2>${isConfirm ? 'Check your inbox' : signingUp ? 'Join the board' : 'Welcome back'}</h2>
-          <p class="auth-panel-intro">${isConfirm ? `Enter the code we sent to <strong>${escapeHtml(state.pendingEmail)}</strong>.` : 'Sign in with your campus email to see verified rides and request a seat.'}</p>
+          <p class="auth-panel-intro">${isConfirm ? `We sent a confirmation link to <strong>${escapeHtml(state.pendingEmail)}</strong>. Open it to verify your email and return to Wayhome.` : 'Sign in with your campus email to see verified rides and request a seat.'}</p>
           ${!authReady() ? '<p class="field-hint">Live rides need a Supabase project. Use the sample board now, or follow the setup guide in the repository README.</p>' : !Array.isArray(config.emailDomains) || !config.emailDomains.length ? '<p class="field-hint">The campus email domain still needs to be configured in GitHub repository variables.</p>' : ''}
           ${!isConfirm ? `<div class="auth-tabs" role="group" aria-label="Account action">
             <button class="auth-tab" type="button" aria-pressed="${!signingUp}" data-action="auth-mode" data-mode="signin">Sign in</button>
             <button class="auth-tab" type="button" aria-pressed="${signingUp}" data-action="auth-mode" data-mode="signup">Create account</button>
           </div>` : ''}
-          <form class="form-stack" data-form="${mode}">
+          <${isConfirm ? 'div' : 'form'} class="form-stack"${isConfirm ? '' : ` data-form="${mode}"`}>
             ${isConfirm ? `
-              <div class="field"><label for="confirmation-code">Email confirmation code</label><input id="confirmation-code" name="code" autocomplete="one-time-code" inputmode="numeric" required maxlength="8" placeholder="Enter the code"></div>
-              <button class="primary-button full-button" type="submit">Confirm email</button>
-              <button class="quiet-button full-button" type="button" data-action="resend-code">Resend code</button>
+              <div class="field-hint">Open the confirmation link in your email. It will return you to Wayhome and sign you in automatically.</div>
+              <button class="primary-button full-button" type="button" data-action="resend-link">Resend confirmation email</button>
               <button class="quiet-button full-button" type="button" data-action="auth-mode" data-mode="signin">Back to sign in</button>
             ` : `
               ${signingUp ? `<div class="field"><label for="name">Your name</label><input id="name" name="name" autocomplete="name" required maxlength="80" placeholder="How people will recognize you"></div>` : ''}
               <div class="field"><label for="email">Campus email</label><input id="email" name="email" type="email" autocomplete="email" required placeholder="you@campus.edu" value="${escapeHtml(state.pendingEmail)}"></div>
               <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="${signingUp ? 'new-password' : 'current-password'}" required minlength="10" placeholder="At least 10 characters"></div>
-              ${signingUp ? `<div class="field-hint">Use a verified campus address and a password with a number and uppercase letter. We’ll email you a confirmation code.</div>` : ''}
+              ${signingUp ? `<div class="field-hint">Use a verified campus address and a password with a number and uppercase letter. We’ll email you a confirmation link.</div>` : ''}
               <button class="primary-button full-button" type="submit">${signingUp ? 'Create campus account' : 'Sign in to Wayhome'}</button>
             `}
             <p class="form-message" role="alert">${escapeHtml(state.message)}</p>
-          </form>
+          </${isConfirm ? 'div' : 'form'}>
           <div class="demo-entry"><span class="demo-entry-rule" aria-hidden="true"></span><div><strong>Just looking around?</strong><span>Explore sample rides and try the matching flow.</span></div><button class="secondary-button full-button" type="button" data-action="demo">Explore the sample board</button><p>This preview uses sample data. Nothing is sent to real riders.</p></div>
           <p class="privacy-note"><strong>Campus verified.</strong> Pickup details are shared with confirmed ride participants. Wayhome never takes payment or tracks your live location.</p>
         </div>
@@ -616,23 +616,6 @@ function closeModal() {
 async function authenticate(mode, form) {
   const values = Object.fromEntries(new FormData(form).entries());
   state.message = '';
-  if (mode === 'confirm') {
-    try {
-      const result = await authRequest('verify', {
-        email: state.pendingEmail,
-        token: String(values.code || '').trim(),
-        type: 'email',
-      });
-      setSession(result);
-      render();
-      await refreshData();
-    } catch (error) {
-      state.message = error.message;
-      render();
-    }
-    return;
-  }
-
   const email = String(values.email || '').trim().toLowerCase();
   if (!authReady()) {
     state.message = 'Live accounts are not configured yet. Use the sample board or complete the Supabase setup in the repository README.';
@@ -669,8 +652,7 @@ async function authenticate(mode, form) {
         state.authMode = 'confirm';
         state.message = '';
         render();
-        document.querySelector('#confirmation-code')?.focus();
-        showToast('Check your campus inbox for the confirmation code.');
+        showToast('Check your campus inbox for the confirmation link.');
       }
     } catch (error) {
       state.message = error.message;
@@ -715,11 +697,11 @@ app.addEventListener('click', async (event) => {
     state.message = '';
     return render();
   }
-  if (action === 'resend-code') {
+  if (action === 'resend-link') {
     if (!state.pendingEmail) return showToast('Enter your campus email first.', true);
     try {
       await authRequest('resend', { type: 'signup', email: state.pendingEmail });
-      showToast('A new confirmation code was sent.');
+      showToast('A new confirmation link was sent.');
     } catch (error) {
       showToast(error.message, true);
     }
@@ -837,7 +819,7 @@ app.addEventListener('submit', async (event) => {
   const kind = form.dataset.form;
   const submitButton = form.querySelector('[type="submit"]');
   if (submitButton) { submitButton.disabled = true; submitButton.textContent = 'Working…'; }
-  if (['signin', 'signup', 'confirm'].includes(kind)) {
+  if (['signin', 'signup'].includes(kind)) {
     await authenticate(kind, form);
     return;
   }
@@ -974,7 +956,24 @@ if ('serviceWorker' in navigator && ['https:', 'http:'].includes(window.location
   window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}));
 }
 
+function consumeAuthCallback() {
+  if (!window.location.hash || window.location.hash.length < 2) return;
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  const accessToken = params.get('access_token');
+  const refreshToken = params.get('refresh_token');
+  const callbackError = params.get('error_description') || params.get('error');
+  if (!accessToken && !callbackError) return;
+
+  window.history.replaceState(null, document.title, window.location.pathname + window.location.search);
+  if (accessToken) {
+    setSession({ access_token: accessToken, refresh_token: refreshToken || '' });
+  } else {
+    state.message = authError({ message: callbackError });
+  }
+}
+
 async function start() {
+  consumeAuthCallback();
   const legacyToken = sessionStorage.getItem('wayhome.idToken');
   if (legacyToken) sessionStorage.removeItem('wayhome.idToken');
   if (!authReady()) {

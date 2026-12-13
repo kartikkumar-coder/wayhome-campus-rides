@@ -8,7 +8,7 @@ At term breaks, students and staff often book separate cabs to the same station 
 
 ## What is implemented
 
-- Campus email/password accounts with email OTP confirmation.
+- Campus email/password accounts with Supabase’s standard email-link confirmation.
 - A shared departure board backed by Supabase Postgres, not browser-local sample data.
 - Destination matching with trips filtered to the rider’s selected departure window and sorted by closest time (one-hour flexibility by default).
 - Ride posts with a public campus pickup point, seat count, and optional note.
@@ -37,9 +37,10 @@ Follow the Supabase setup guide in docs/SUPABASE_SETUP.md. The short version is:
 2. Run supabase/schema.sql in the Supabase SQL Editor.
 3. The schema and Pages build default to the official KIIT domain, kiit.ac.in.
 4. Add SUPABASE_URL and SUPABASE_ANON_KEY as GitHub Actions variables. CAMPUS_EMAIL_DOMAINS is optional; use it only to override the default.
-5. After adding the variables, run **Actions → Publish Wayhome to GitHub Pages → Run workflow** to rebuild the site. Saving variables alone does not update the published site. After the deployment succeeds, create and verify two @kiit.ac.in accounts to walk through a full ride.
+5. Set Supabase **Authentication → URL Configuration → Site URL** to https://kartikkumar-coder.github.io/wayhome-campus-rides/.
+6. After adding the variables, run **Actions → Publish Wayhome to GitHub Pages → Run workflow** to rebuild the site. Saving variables alone does not update the published site. After the deployment succeeds, create and verify two @kiit.ac.in accounts to walk through a full ride.
 
-Only the Supabase publishable key (or legacy anon key) belongs in the frontend configuration. **Never put a Supabase secret or service_role key in GitHub variables or frontend code.**
+Leave the default Supabase confirmation email template in place; Wayhome handles its confirmation link automatically. Supabase’s built-in email sender only delivers to project organization members and is heavily rate-limited. To send confirmations to other KIIT accounts, configure a custom SMTP provider. Only the Supabase publishable key (or legacy anon key) belongs in the frontend configuration. **Never put a Supabase secret or service_role key in GitHub variables or frontend code.**
 
 ## Demo without a Supabase project
 

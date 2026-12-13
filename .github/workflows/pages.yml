@@ -26,7 +26,9 @@ jobs:
         run: |
           mkdir -p dist
           cp -R web/. dist/
-          printf '%s\\n' 'window.RIDE_CONFIG = {};' > dist/config.js
+          cat > dist/config.js <<'WAYHOME_CONFIG'
+          window.RIDE_CONFIG = {};
+          WAYHOME_CONFIG
           touch dist/.nojekyll
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4

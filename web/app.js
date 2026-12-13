@@ -93,6 +93,7 @@ function authError(data) {
   if (lower.includes('email not confirmed') || lower.includes('email_not_confirmed')) return 'Confirm your campus email with the link we sent, then sign in again.';
   if (lower.includes('otp') || lower.includes('token has expired') || lower.includes('invalid token')) return 'That confirmation link has expired. Request a new confirmation email and try again.';
   if (lower.includes('weak password')) return 'Choose a password with at least 10 characters, a number, and an uppercase letter.';
+  if (lower.includes('campus email domain') || lower.includes('approved campus')) return 'Continue with a verified @kiit.ac.in Google account.';
   if (lower.includes('already registered') || lower.includes('user already exists')) return 'That email may already have an account. Try signing in.';
   return message.replace(/^.*?:\s*/, '').slice(0, 220);
 }
@@ -306,13 +307,15 @@ function authView() {
         <div class="auth-panel">
           <div class="eyebrow">A smaller trip, together</div>
           <h2>${isConfirm ? 'Check your inbox' : signingUp ? 'Join the board' : 'Welcome back'}</h2>
-          <p class="auth-panel-intro">${isConfirm ? `We sent a confirmation link to <strong>${escapeHtml(state.pendingEmail)}</strong>. Open it to verify your email and return to Wayhome.` : 'Sign in with your campus email to see verified rides and request a seat.'}</p>
+          <p class="auth-panel-intro">${isConfirm ? `We sent a confirmation link to <strong>${escapeHtml(state.pendingEmail)}</strong>. You can also continue with your KIIT Google account below.` : 'Sign in with your KIIT Google account to see verified rides and request a seat.'}</p>
           ${!authReady() ? '<p class="field-hint">Live rides need a Supabase project. Use the sample board now, or follow the setup guide in the repository README.</p>' : !Array.isArray(config.emailDomains) || !config.emailDomains.length ? '<p class="field-hint">The campus email domain still needs to be configured in GitHub repository variables.</p>' : ''}
           ${!isConfirm ? `<div class="auth-tabs" role="group" aria-label="Account action">
             <button class="auth-tab" type="button" aria-pressed="${!signingUp}" data-action="auth-mode" data-mode="signin">Sign in</button>
             <button class="auth-tab" type="button" aria-pressed="${signingUp}" data-action="auth-mode" data-mode="signup">Create account</button>
           </div>` : ''}
           <${isConfirm ? 'div' : 'form'} class="form-stack"${isConfirm ? '' : ` data-form="${mode}"`}>
+            <button class="primary-button full-button" type="button" data-action="google-signin">Continue with KIIT Google account</button>
+            <div class="field-hint">Google verifies your campus account directly. Wayhome sends no sign-in email.</div>
             ${isConfirm ? `
               <div class="field-hint">Open the confirmation link in your email. It will return you to Wayhome and sign you in automatically.</div>
               <button class="primary-button full-button" type="button" data-action="resend-link">Resend confirmation email</button>
@@ -613,6 +616,25 @@ function closeModal() {
   }
 }
 
+function beginCampusGoogleSignIn() {
+  if (!authReady()) {
+    state.message = 'Live accounts are not configured yet. Use the sample board or complete the Supabase setup in the repository README.';
+    render();
+    return;
+  }
+  if (!Array.isArray(config.emailDomains) || !config.emailDomains.length) {
+    state.message = 'The campus email domain has not been configured yet.';
+    render();
+    return;
+  }
+
+  const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+  const authorizeUrl = new URL('/auth/v1/authorize', supabaseUrl);
+  authorizeUrl.searchParams.set('provider', 'google');
+  authorizeUrl.searchParams.set('redirect_to', redirectTo);
+  window.location.assign(authorizeUrl.toString());
+}
+
 async function authenticate(mode, form) {
   const values = Object.fromEntries(new FormData(form).entries());
   state.message = '';
@@ -692,6 +714,12 @@ app.addEventListener('click', async (event) => {
   const action = trigger.dataset.action;
   if (action === 'backdrop' && event.target === trigger) return closeModal();
   if (action === 'close-modal') return closeModal();
+  if (action === 'google-signin') {
+    trigger.disabled = true;
+    trigger.textContent = 'Opening Google…';
+    beginCampusGoogleSignIn();
+    return;
+  }
   if (action === 'auth-mode') {
     state.authMode = trigger.dataset.mode;
     state.message = '';

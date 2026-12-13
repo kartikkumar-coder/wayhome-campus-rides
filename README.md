@@ -53,6 +53,16 @@ From the project directory:
 ./scripts/deploy.ps1 -Region ap-south-1 -CampusEmailDomains "your-campus.edu"
 ```
 
+If the local computer cannot install the AWS tools, use [AWS CloudShell](https://docs.aws.amazon.com/cloudshell/latest/userguide/), which has AWS CLI and SAM preinstalled and uses the signed-in AWS console session. Open CloudShell in the AWS console, then run:
+
+```bash
+git clone https://github.com/kartikkumar-coder/wayhome-campus-rides.git
+cd wayhome-campus-rides
+bash scripts/deploy-cloudshell.sh "your-campus.edu"
+```
+
+Replace `your-campus.edu` with the approved student/staff email domain. For multiple domains, use a comma-separated value such as `campus.edu,students.campus.edu`. The script defaults to `ap-south-1`; set `AWS_REGION` before running it to choose another region.
+
 For multiple approved domains, separate them with commas. The script checks AWS credentials, builds and deploys the SAM stack, writes the public Cognito/API configuration into the ignored `web/config.js`, uploads only the web folder to S3, and invalidates CloudFront. The Cognito client ID and user pool ID are public browser configuration; do not put AWS access keys or passwords in the project.
 
 The first CloudFront distribution can take several minutes to become available. The script prints the deployed app URL after the upload. Keep the stack running through the required evaluation period. Remove it only after the event permits cleanup:

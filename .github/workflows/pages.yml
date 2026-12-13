@@ -1,4 +1,4 @@
-name: Publish Wayhome demo to GitHub Pages
+name: Publish Wayhome to GitHub Pages
 
 on:
   push:
@@ -22,13 +22,36 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
-      - name: Prepare the static demo
+      - name: Prepare the Wayhome site
+        env:
+          WAYHOME_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          WAYHOME_SUPABASE_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          WAYHOME_CAMPUS_DOMAINS: ${{ vars.CAMPUS_EMAIL_DOMAINS }}
         run: |
           mkdir -p dist
           cp -R web/. dist/
-          cat > dist/config.js <<'WAYHOME_CONFIG'
-          window.RIDE_CONFIG = {};
-          WAYHOME_CONFIG
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          domains = [
+              item.strip().lower().lstrip("@")
+              for item in os.environ.get("WAYHOME_CAMPUS_DOMAINS", "").split(",")
+              if item.strip()
+          ]
+          config = {
+              "supabaseUrl": os.environ.get("WAYHOME_SUPABASE_URL", "").strip(),
+              "anonKey": os.environ.get("WAYHOME_SUPABASE_KEY", "").strip(),
+              "emailDomains": domains,
+          }
+          Path("dist/config.js").write_text(
+              "window.RIDE_CONFIG = " + json.dumps(config) + ";\n",
+              encoding="utf-8",
+          )
+          if not all([config["supabaseUrl"], config["anonKey"], config["emailDomains"]]):
+              print("::warning::Supabase Actions variables are incomplete; the sample board will remain available.")
+          PY
           touch dist/.nojekyll
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4

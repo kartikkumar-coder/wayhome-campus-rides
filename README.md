@@ -2,78 +2,88 @@
 
 **Same way home. Better together.** Wayhome is a campus-verified departure board for students and staff sharing rides to a station or airport around term breaks.
 
-## What it does
+## The problem
 
-- Presents a sample departure board for students and staff heading to the station or airport around term breaks.
-- Ranks same-route sample departures against a rider's preferred time and flexibility window.
-- Demonstrates ride posting, seat requests, host approval or decline, cancellation, and reporting.
-- Shows a sample contact reveal only after a host confirms a seat.
-- Includes a mobile-friendly installable web app shell.
-- Uses fictional sample data in the browser; preview actions do not contact riders or create shared live rides.
+At term breaks, students and staff often book separate cabs to the same station or airport. Wayhome groups departures by route and time, lets verified campus riders request seats, and gives the host control over who joins.
 
-## Hosting model
+## What is implemented
 
-The public demo is a static site hosted by GitHub Pages. It runs the interactive sample board in the browser and does not use AWS.
+- Campus email/password accounts with email OTP confirmation.
+- A shared departure board backed by Supabase Postgres, not browser-local sample data.
+- Destination and departure-window matching, with closest-time matches ranked for a rider.
+- Ride posts with a public campus pickup point, seat count, and optional note.
+- Seat requests with pickup confirmation and explicit contact-sharing consent.
+- Host approval and decline, with database locking to prevent confirming more seats than were offered.
+- Contact details revealed only to confirmed participants who consented.
+- Ride cancellation, pending-request closure, and one report per rider per trip.
+- Row-level security, server-side campus-domain enforcement, and an installable mobile web shell.
+- A clearly labeled sample board for judging and preview when the live backend is not configured.
 
-**Demo limitation:** registration, real campus email verification, shared rides across browsers, and server-side trip/report records need a live backend. GitHub Pages cannot run the repository's server code. The existing AWS backend files are retained in the repository but are not part of this demo deployment.
+Payments and live location tracking are not part of Wayhome.
 
-## Deploy the demo
+## Hosting
 
-1. Open the repository **Settings → Pages**.
-2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. The workflow at `.github/workflows/pages.yml` publishes the contents of `web/`. After it succeeds, GitHub Pages shows the public URL in Settings → Pages.
+- **Frontend:** GitHub Pages.
+- **Authentication and database:** Supabase Auth and Postgres.
+- **Deploy:** GitHub Actions publishes the web frontend and generates its public configuration from GitHub repository variables.
 
-No AWS account, AWS credentials, or local build tools are needed for this demo.
+The AWS files in the backend folder and template.yaml are legacy prototypes. They are not used by the current deployment.
+
+## Set up the live app
+
+Follow the Supabase setup guide in docs/SUPABASE_SETUP.md. The short version is:
+
+1. Create a Supabase project and enable email confirmations.
+2. Run supabase/schema.sql in the Supabase SQL Editor.
+3. Set the allowed campus email domain in public.app_config.
+4. Add SUPABASE_URL, SUPABASE_ANON_KEY, and CAMPUS_EMAIL_DOMAINS as GitHub Actions variables.
+5. Let the Pages workflow finish, then create and verify two campus accounts to walk through a full ride.
+
+Only the Supabase publishable key (or legacy anon key) belongs in the frontend configuration. **Never put a Supabase secret or service_role key in GitHub variables or frontend code.**
+
+## Demo without a Supabase project
+
+Open the [Wayhome Pages site](https://kartikkumar-coder.github.io/wayhome-campus-rides/) and choose **Explore the sample board**. The preview is fictional, browser-local, and clearly labeled. It demonstrates matching, seat requests, host decisions, cancellation, and reporting; it does not create shared real rides.
 
 ## Local preview
 
 The frontend has no build step or third-party runtime dependency. Start it from the project directory:
 
-```powershell
+\`\`\`powershell
 python -m http.server 8080 --directory web
-```
+\`\`\`
 
-Open `http://localhost:8080` and choose **Explore the sample board** to try ride matching, seat requests, host approval, ride posting, and reporting without AWS credentials. Preview data stays in memory and disappears when you leave the preview. Real campus accounts and ride data require an AWS deployment and its generated `web/config.js`.
+Open http://localhost:8080 and choose **Explore the sample board**. For live accounts locally, create a web/config.js with the same public values as the GitHub Actions variables; do not add real keys to a commit.
 
-## Demo setup
+## Hackathon demo flow
 
-1. Open the GitHub Pages URL and choose **Explore the sample board**.
-2. Show the closest-time route matches and the time difference shown on each ride.
-3. Request a seat, switch to the sample host flow, and approve or decline the request.
-4. Show ride cancellation and the report option.
-5. Explain that all data is fictional and preview actions stay in the browser.
+Use two separate campus accounts and browser sessions:
 
-## Submission materials
+1. Show the departure board and explain the duplicate-cab problem.
+2. Use the time matcher to find a close departure for the same destination.
+3. From account A, post a ride with a clear public campus pickup spot and seat count.
+4. From account B, request a seat and confirm the pickup point and contact-sharing consent.
+5. Back on account A, confirm the request and show the seat count update.
+6. On account B, show the host contact appears only after confirmation.
+7. Show a report option and cancellation behavior.
+8. End with the privacy boundary: campus email required, public pickup point only, no live tracking, no payments.
 
-- Submit the GitHub repository and its Pages URL.
-- Keep the demo video short: show the problem, sample ride matching, a seat request, host approval, and the report option.
-- State clearly that the deployed demo uses fictional data and does not provide shared live rides.
+Keep a third account or browser ready for the sample-board flow if the Wi-Fi or email-delivery setup is unreliable. Be explicit if that backup is sample data.
 
-### Project description
+## Project description
 
-- **Problem:** Campus travelers heading to the same station or airport around term breaks book separate rides.
-- **Idea:** A verified departure board that groups people by destination and time and helps them request a shared seat.
-- **Who it helps:** Students and staff traveling from campus during term breaks.
-- **Main features:** Destination/time matching, sample ride posts, seat requests, host decisions, cancellation, and reporting.
-- **Hosting:** GitHub Pages serves the static interactive demo; shared live accounts and rides are not connected.
+- **Problem:** Campus travelers going to the same station or airport book separate rides.
+- **Solution:** A verified departure board matches shared rides by destination and departure time, confirms a public campus pickup point, and lets each host approve seat requests.
+- **Who it helps:** Students and staff travelling from campus during term breaks.
+- **Safety:** Confirmed campus emails, explicit pickup and contact consent, host-controlled seat approval, cancellation, and reporting.
+- **Data:** Real rides are shared through Supabase; sample preview data is fictional and stays in the browser.
 - **AI tools:** OpenAI Codex (AI coding assistant).
-- **Open-source libraries:** AWS SDK for JavaScript v3 provided by the Lambda Node.js runtime; no third-party frontend runtime packages. For a longer-lived production service, pin the SDK client packages in the deployment bundle instead of relying on the runtime copy.
+- **No payments:** Wayhome coordinates the ride; riders arrange payment outside the app.
 
-## Privacy in the demo
+## Privacy and operating limits
 
-The deployed sample board uses fictional names and rides. Do not enter real student contact details. Actions in preview mode are local and are not sent to a server.
+The public Pages site is a demo build. The publishable key is visible to browsers by design; database table access is revoked and the exposed database functions require a confirmed campus account. Do not expose the Supabase secret or service_role key.
 
-## Previous API implementation (not live in the Pages demo)
+Campus email domains must be configured in both Supabase SQL and GitHub Actions. This is an email-domain gate, not proof of a student's identity or current enrollment. The host and riders should agree on the public pickup point and any ride cost outside Wayhome. Reports are stored for campus review; an organizer must review them in the Supabase dashboard.
 
-All routes require a valid Cognito ID token in the `Authorization` header.
-
-| Method | Route | Purpose |
-| --- | --- | --- |
-| `GET` | `/trips` | List upcoming rides; optional `destination` filter. |
-| `POST` | `/trips` | Post a departure and seat count. |
-| `POST` | `/trips/{tripId}/requests` | Request one seat on a ride. |
-| `GET` | `/trips/{tripId}/requests` | Let the host review ride requests. |
-| `PATCH` | `/trips/{tripId}/requests/{riderId}` | Confirm or decline a pending request. |
-| `PATCH` | `/trips/{tripId}/cancel` | Cancel an open ride as its host. |
-| `POST` | `/reports` | Submit a report about a ride. |
-| `GET` | `/me` | List hosted rides and seat requests. |
+The app deliberately does not collect GPS coordinates or process ride payments.

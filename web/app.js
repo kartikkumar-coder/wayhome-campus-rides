@@ -31,9 +31,10 @@ const state = {
   loading: false,
 };
 
-const tokenKey = 'wayhome.idToken';
-const apiUrl = String(config.apiUrl || '').replace(/\/$/, '');
-const region = config.region || 'ap-south-1';
+const tokenKey = 'wayhome.accessToken';
+const refreshKey = 'wayhome.refreshToken';
+const supabaseUrl = String(config.supabaseUrl || '').replace(/\/$/, '');
+const supabaseKey = String(config.anonKey || '');
 
 function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, (char) => ({
@@ -59,85 +60,158 @@ function showToast(message, isError = false) {
 }
 
 function authReady() {
-  return Boolean(config.userPoolId && config.clientId && config.region && apiUrl);
+  return Boolean(supabaseUrl && supabaseKey);
 }
 
 function allowedEmail(email) {
   const domains = Array.isArray(config.emailDomains)
-    ? config.emailDomains.map((item) => String(item).toLowerCase())
+    ? config.emailDomains.map((item) => String(item).trim().toLowerCase().replace(/^@/, ''))
     : [];
   const domain = String(email).trim().toLowerCase().split('@').at(-1);
-  return String(email).includes('@') && domains.includes(domain);
+  return String(email).includes('@') && domains.length > 0 && domains.includes(domain);
 }
 
-async function cognito(target, parameters) {
-  if (!authReady()) throw new Error('The AWS deployment is not configured yet. Run deploy.ps1 to publish the app.');
-  const response = await fetch(`https://cognito-idp.${region}.amazonaws.com/`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-amz-json-1.1',
-      'X-Amz-Target': `AWSCognitoIdentityProviderService.${target}`,
-    },
-    body: JSON.stringify({ ClientId: config.clientId, ...parameters }),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const errorType = String(data.__type || data.code || '');
-    const message = String(data.message || data.Message || 'Sign-in could not be completed.');
-    if (errorType.includes('UsernameExistsException')) throw new Error('That email already has an account. Sign in instead.');
-    if (errorType.includes('CodeMismatchException')) throw new Error('That confirmation code did not match. Check the latest email.');
-    if (errorType.includes('NotAuthorizedException')) throw new Error('Email or password was not accepted.');
-    if (errorType.includes('UserNotConfirmedException')) throw new Error('Confirm the email address first.');
-    throw new Error(message.replace(/^.*?:\s*/, '').slice(0, 180));
-  }
-  return data;
+function normalizeUser(user, token = sessionStorage.getItem(tokenKey)) {
+  const claims = token ? decodeToken(token) || {} : {};
+  const source = user || {};
+  const metadata = source.user_metadata || claims.user_metadata || {};
+  const email = source.email || claims.email || '';
+  const fallbackName = String(email).split('@')[0].replace(/[._-]+/g, ' ').trim();
+  return {
+    ...claims,
+    sub: source.id || claims.sub,
+    email,
+    name: metadata.full_name || metadata.name || claims.name || fallbackName || 'Campus rider',
+  };
 }
 
-async function api(path, options = {}) {
-  if (!apiUrl) throw new Error('The AWS deployment is not configured yet. Run deploy.ps1 to publish the app.');
-  const send = (token) => fetch(`${apiUrl}${path}`, {
-    method: options.method || 'GET',
+function authError(data) {
+  const code = String(data.error_code || data.code || '').toLowerCase();
+  const message = String(data.msg || data.message || data.error_description || data.error || 'Sign-in could not be completed.');
+  const lower = (code + ' ' + message).toLowerCase();
+  if (lower.includes('invalid login credentials')) return 'Email or password was not accepted.';
+  if (lower.includes('email not confirmed') || lower.includes('email_not_confirmed')) return 'Confirm your campus email first. Enter the latest code we sent.';
+  if (lower.includes('otp') || lower.includes('token has expired') || lower.includes('invalid token')) return 'That confirmation code is invalid or expired. Check your latest email and try again.';
+  if (lower.includes('weak password')) return 'Choose a password with at least 10 characters, a number, and an uppercase letter.';
+  if (lower.includes('already registered') || lower.includes('user already exists')) return 'That email may already have an account. Try signing in.';
+  return message.replace(/^.*?:\s*/, '').slice(0, 220);
+}
+
+async function authRequest(path, body = null, method = 'POST', token = '') {
+  if (!authReady()) throw new Error('Live accounts are not configured yet. Use the sample board or complete the Supabase setup in the repository README.');
+  const response = await fetch(supabaseUrl + '/auth/v1/' + path, {
+    method,
     headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: token } : {}),
+      apikey: supabaseKey,
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
-    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+    ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  let response = await send(sessionStorage.getItem(tokenKey));
-  if (response.status === 401 && sessionStorage.getItem('wayhome.refreshToken')) {
-    try {
-      const refreshed = await cognito('InitiateAuth', {
-        AuthFlow: 'REFRESH_TOKEN_AUTH',
-        AuthParameters: { REFRESH_TOKEN: sessionStorage.getItem('wayhome.refreshToken') },
-      });
-      const nextToken = refreshed.AuthenticationResult?.IdToken;
-      if (nextToken) {
-        sessionStorage.setItem(tokenKey, nextToken);
-        state.user = decodeToken(nextToken);
-        response = await send(nextToken);
-      }
-    } catch { /* Fall through to the session-expired handling below. */ }
-  }
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401) {
-    sessionStorage.removeItem(tokenKey);
-    sessionStorage.removeItem('wayhome.refreshToken');
-    state.user = null;
-    state.message = 'Your sign-in expired. Please sign in again.';
-    render();
-  }
-  if (!response.ok) throw new Error(data.message || 'That request could not be completed.');
+  if (!response.ok) throw new Error(authError(data));
   return data;
 }
 
 function setSession(result) {
-  const idToken = result.AuthenticationResult?.IdToken;
-  if (!idToken) throw new Error('Sign-in did not return a session. Try again.');
-  sessionStorage.setItem(tokenKey, idToken);
-  if (result.AuthenticationResult.RefreshToken) sessionStorage.setItem('wayhome.refreshToken', result.AuthenticationResult.RefreshToken);
-  state.user = decodeToken(idToken);
+  if (!result.access_token) throw new Error('Sign-in did not return a session. Try again.');
+  sessionStorage.setItem(tokenKey, result.access_token);
+  if (result.refresh_token) sessionStorage.setItem(refreshKey, result.refresh_token);
+  state.user = normalizeUser(result.user, result.access_token);
+  state.demo = false;
   state.page = 'board';
   state.message = '';
+}
+
+function clearSession() {
+  sessionStorage.removeItem(tokenKey);
+  sessionStorage.removeItem(refreshKey);
+  sessionStorage.removeItem('wayhome.idToken');
+  state.user = null;
+}
+
+async function refreshAuthSession() {
+  const refreshToken = sessionStorage.getItem(refreshKey);
+  if (!refreshToken) throw new Error('Your sign-in expired. Please sign in again.');
+  const result = await authRequest('token?grant_type=refresh_token', { refresh_token: refreshToken });
+  setSession(result);
+  return result.access_token;
+}
+
+function apiRequest(path, options = {}) {
+  const url = new URL(path, 'https://wayhome.invalid');
+  const method = options.method || 'GET';
+  const body = options.body || {};
+  const requestPath = url.pathname;
+  const tripRequests = requestPath.match(/^\/trips\/([^/]+)\/requests(?:\/([^/]+))?$/);
+  if (requestPath === '/trips' && method === 'GET') {
+    return { functionName: 'get_board', args: { p_destination: url.searchParams.get('destination') || null } };
+  }
+  if (requestPath === '/trips' && method === 'POST') {
+    return { functionName: 'create_trip', args: { p_payload: body } };
+  }
+  if (requestPath === '/me' && method === 'GET') {
+    return { functionName: 'get_me', args: {} };
+  }
+  if (tripRequests && method === 'GET' && !tripRequests[2]) {
+    return { functionName: 'get_trip_requests', args: { p_trip_id: decodeURIComponent(tripRequests[1]) } };
+  }
+  if (tripRequests && method === 'POST' && !tripRequests[2]) {
+    return { functionName: 'request_seat', args: { p_trip_id: decodeURIComponent(tripRequests[1]), p_payload: body } };
+  }
+  if (tripRequests && method === 'PATCH' && tripRequests[2]) {
+    return {
+      functionName: 'decide_request',
+      args: {
+        p_trip_id: decodeURIComponent(tripRequests[1]),
+        p_rider_id: decodeURIComponent(tripRequests[2]),
+        p_status: body.status,
+      },
+    };
+  }
+  const cancel = requestPath.match(/^\/trips\/([^/]+)\/cancel$/);
+  if (cancel && method === 'PATCH') {
+    return { functionName: 'cancel_trip', args: { p_trip_id: decodeURIComponent(cancel[1]) } };
+  }
+  if (requestPath === '/reports' && method === 'POST') {
+    return { functionName: 'report_ride', args: { p_payload: body } };
+  }
+  throw new Error('This Wayhome action is not supported.');
+}
+
+async function api(path, options = {}) {
+  if (!authReady()) throw new Error('Live rides are not configured yet. Complete the Supabase setup in the repository README.');
+  const request = apiRequest(path, options);
+  const send = (token) => fetch(supabaseUrl + '/rest/v1/rpc/' + request.functionName, {
+    method: 'POST',
+    headers: {
+      apikey: supabaseKey,
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(request.args),
+  });
+  let token = sessionStorage.getItem(tokenKey);
+  let response = await send(token);
+  if (response.status === 401 && sessionStorage.getItem(refreshKey)) {
+    try {
+      token = await refreshAuthSession();
+      response = await send(token);
+    } catch {
+      clearSession();
+      state.message = 'Your sign-in expired. Please sign in again.';
+      render();
+      throw new Error(state.message);
+    }
+  }
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    clearSession();
+    state.message = 'Your sign-in expired. Please sign in again.';
+    render();
+  }
+  if (!response.ok) throw new Error(data.message || data.msg || 'That request could not be completed.');
+  return data;
 }
 
 function dateTime(value, style = 'full') {
@@ -232,6 +306,8 @@ function authView() {
           <div class="eyebrow">A smaller trip, together</div>
           <h2>${isConfirm ? 'Check your inbox' : signingUp ? 'Join the board' : 'Welcome back'}</h2>
           <p class="auth-panel-intro">${isConfirm ? `Enter the code we sent to <strong>${escapeHtml(state.pendingEmail)}</strong>.` : 'Sign in with your campus email to see verified rides and request a seat.'}</p>
+          ${!authReady() ? '<p class="field-hint">Live rides need a Supabase project. Use the sample board now, or follow the setup guide in the repository README.</p>' : !Array.isArray(config.emailDomains) || !config.emailDomains.length ? '<p class="field-hint">The campus email domain still needs to be configured in GitHub repository variables.</p>' : ''}
+          ${!authReady() ? '<p class="field-hint">Live rides need a Supabase project. Use the sample board now, or follow the setup guide in the repository README.</p>' : !Array.isArray(config.emailDomains) || !config.emailDomains.length ? '<p class="field-hint">The campus email domain still needs to be configured in GitHub repository variables.</p>' : ''}
           ${!isConfirm ? `<div class="auth-tabs" role="group" aria-label="Account action">
             <button class="auth-tab" type="button" aria-pressed="${!signingUp}" data-action="auth-mode" data-mode="signin">Sign in</button>
             <button class="auth-tab" type="button" aria-pressed="${signingUp}" data-action="auth-mode" data-mode="signup">Create account</button>
@@ -239,8 +315,8 @@ function authView() {
           <form class="form-stack" data-form="${mode}">
             ${isConfirm ? `
               <div class="field"><label for="confirmation-code">Email confirmation code</label><input id="confirmation-code" name="code" autocomplete="one-time-code" inputmode="numeric" required maxlength="8" placeholder="Enter the code"></div>
-              <div class="field"><label for="confirm-password">Your password</label><input id="confirm-password" name="password" type="password" autocomplete="new-password" required minlength="10" placeholder="The password you just created"></div>
               <button class="primary-button full-button" type="submit">Confirm email</button>
+              <button class="quiet-button full-button" type="button" data-action="resend-code">Resend code</button>
               <button class="quiet-button full-button" type="button" data-action="auth-mode" data-mode="signin">Back to sign in</button>
             ` : `
               ${signingUp ? `<div class="field"><label for="name">Your name</label><input id="name" name="name" autocomplete="name" required maxlength="80" placeholder="How people will recognize you"></div>` : ''}
@@ -537,8 +613,11 @@ async function authenticate(mode, form) {
   state.message = '';
   if (mode === 'confirm') {
     try {
-      await cognito('ConfirmSignUp', { Username: state.pendingEmail, ConfirmationCode: values.code.trim() });
-      const result = await cognito('InitiateAuth', { AuthFlow: 'USER_PASSWORD_AUTH', AuthParameters: { USERNAME: state.pendingEmail, PASSWORD: values.password || '' } });
+      const result = await authRequest('verify', {
+        email: state.pendingEmail,
+        token: String(values.code || '').trim(),
+        type: 'email',
+      });
       setSession(result);
       render();
       await refreshData();
@@ -548,23 +627,37 @@ async function authenticate(mode, form) {
     }
     return;
   }
+
   const email = String(values.email || '').trim().toLowerCase();
-  if (!allowedEmail(email)) {
-    state.message = 'Use an approved campus email address.';
+  if (!authReady()) {
+    state.message = 'Live accounts are not configured yet. Use the sample board or complete the Supabase setup in the repository README.';
     render();
     return;
   }
+  if (!allowedEmail(email)) {
+    state.message = config.emailDomains?.length
+      ? 'Use an approved campus email address.'
+      : 'The campus email domain has not been configured yet.';
+    render();
+    return;
+  }
+
   if (mode === 'signup') {
+    const password = String(values.password || '');
+    if (password.length < 10 || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+      state.message = 'Use at least 10 characters, including an uppercase letter and a number.';
+      render();
+      return;
+    }
     try {
-      const result = await cognito('SignUp', {
-        Username: email,
-        Password: values.password,
-        UserAttributes: [{ Name: 'email', Value: email }, { Name: 'name', Value: String(values.name || '').trim() }],
+      const result = await authRequest('signup', {
+        email,
+        password,
+        data: { full_name: String(values.name || '').trim() },
       });
       state.pendingEmail = email;
-      if (result.UserConfirmed) {
-        const session = await cognito('InitiateAuth', { AuthFlow: 'USER_PASSWORD_AUTH', AuthParameters: { USERNAME: email, PASSWORD: values.password } });
-        setSession(session);
+      if (result.access_token) {
+        setSession(result);
         render();
         await refreshData();
       } else {
@@ -580,8 +673,9 @@ async function authenticate(mode, form) {
     }
     return;
   }
+
   try {
-    const result = await cognito('InitiateAuth', { AuthFlow: 'USER_PASSWORD_AUTH', AuthParameters: { USERNAME: email, PASSWORD: values.password } });
+    const result = await authRequest('token?grant_type=password', { email, password: values.password });
     setSession(result);
     render();
     await refreshData();
@@ -594,7 +688,6 @@ async function authenticate(mode, form) {
     render();
   }
 }
-
 app.addEventListener('change', (event) => {
   if (event.target.matches('[data-filter="destination"]')) {
     state.destination = event.target.value;
@@ -616,6 +709,16 @@ app.addEventListener('click', async (event) => {
     state.authMode = trigger.dataset.mode;
     state.message = '';
     return render();
+  }
+  if (action === 'resend-code') {
+    if (!state.pendingEmail) return showToast('Enter your campus email first.', true);
+    try {
+      await authRequest('resend', { type: 'signup', email: state.pendingEmail });
+      showToast('A new confirmation code was sent.');
+    } catch (error) {
+      showToast(error.message, true);
+    }
+    return;
   }
   if (action === 'demo') return enterDemo();
   if (action === 'exit-demo') {
@@ -654,8 +757,8 @@ app.addEventListener('click', async (event) => {
     return render();
   }
   if (action === 'signout') {
-    sessionStorage.removeItem(tokenKey);
-    sessionStorage.removeItem('wayhome.refreshToken');
+    if (!state.demo && authReady() && sessionStorage.getItem(tokenKey)) authRequest('logout', null, 'POST', sessionStorage.getItem(tokenKey)).catch(() => {});
+    clearSession();
     state.user = null;
     state.demo = false;
     state.trips = [];
@@ -867,17 +970,28 @@ if ('serviceWorker' in navigator && ['https:', 'http:'].includes(window.location
 }
 
 async function start() {
-  const token = sessionStorage.getItem(tokenKey);
-  const claims = token ? decodeToken(token) : null;
-  if (claims && Number(claims.exp) * 1000 > Date.now()) {
-    state.user = claims;
+  const legacyToken = sessionStorage.getItem('wayhome.idToken');
+  if (legacyToken) sessionStorage.removeItem('wayhome.idToken');
+  if (!authReady()) {
+    clearSession();
     render();
-    await refreshData();
-  } else {
-    sessionStorage.removeItem(tokenKey);
-    sessionStorage.removeItem('wayhome.refreshToken');
-    render();
+    return;
   }
+  let token = sessionStorage.getItem(tokenKey);
+  try {
+    const claims = token ? decodeToken(token) : null;
+    if (token && (!claims || Number(claims.exp) * 1000 <= Date.now())) token = await refreshAuthSession();
+    if (token) {
+      const user = await authRequest('user', null, 'GET', token);
+      state.user = normalizeUser(user, token);
+      render();
+      await refreshData();
+      return;
+    }
+  } catch {
+    clearSession();
+  }
+  render();
 }
 
 start();

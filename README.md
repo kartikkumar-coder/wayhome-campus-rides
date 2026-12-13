@@ -37,7 +37,7 @@ Follow the Supabase setup guide in docs/SUPABASE_SETUP.md. The short version is:
 2. Run supabase/schema.sql in the Supabase SQL Editor.
 3. The schema and Pages build default to the official KIIT domain, kiit.ac.in.
 4. Add SUPABASE_URL and SUPABASE_ANON_KEY as GitHub Actions variables. CAMPUS_EMAIL_DOMAINS is optional; use it only to override the default.
-5. Let the Pages workflow finish, then create and verify two @kiit.ac.in accounts to walk through a full ride.
+5. After adding the variables, run **Actions → Publish Wayhome to GitHub Pages → Run workflow** to rebuild the site. Saving variables alone does not update the published site. After the deployment succeeds, create and verify two @kiit.ac.in accounts to walk through a full ride.
 
 Only the Supabase publishable key (or legacy anon key) belongs in the frontend configuration. **Never put a Supabase secret or service_role key in GitHub variables or frontend code.**
 

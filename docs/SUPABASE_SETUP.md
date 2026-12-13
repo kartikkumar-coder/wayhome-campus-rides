@@ -47,7 +47,7 @@ In the GitHub repository, open **Settings → Secrets and variables → Actions 
 
 These are public frontend values; the Pages workflow places them in the generated config.js. Keep any Supabase Secret or service_role key out of this list.
 
-A push to main starts **Publish Wayhome to GitHub Pages**. If the variables are absent, the sample board still works and the workflow warns that live accounts are not configured. After the workflow succeeds, reload the Pages URL.
+After adding or changing variables, run **Actions → Publish Wayhome to GitHub Pages → Run workflow** to rebuild the site; saving variables alone does not update the published site. A push to main also starts this workflow. If the variables are absent, the sample board still works and the workflow warns that live accounts are not configured. After the workflow succeeds, reload the Pages URL.
 
 ## 5. Walk through a real shared ride
 

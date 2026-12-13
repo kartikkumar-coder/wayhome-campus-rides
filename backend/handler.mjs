@@ -97,6 +97,7 @@ async function listTrips(event) {
 async function createTrip(event, user) {
   const body = readBody(event);
   if (!body) return fail(400, 'Trip details must be valid JSON.');
+  if (body.shareContactWithRiders !== true) return fail(400, 'Confirm the email-sharing notice before posting a ride.');
   const destination = String(body.destination || '');
   const departureAt = String(body.departureAt || '');
   const pickupPoint = String(body.pickupPoint || '').trim();
@@ -124,6 +125,7 @@ async function createTrip(event, user) {
     hostUserId: user.id,
     hostName: user.name,
     hostEmail: user.email,
+    hostContactConsentAt: new Date().toISOString(),
     note,
     status: 'OPEN',
     createdAt: new Date().toISOString(),
@@ -143,6 +145,7 @@ async function createRequest(event, user) {
   if (Date.parse(trip.departureAt) <= Date.now()) return fail(409, 'This ride has already departed.');
   const body = readBody(event);
   if (!body) return fail(400, 'Request details must be valid JSON.');
+  if (body.shareContact !== true) return fail(400, 'Confirm the email-sharing notice before requesting a seat.');
   const note = String(body.note || '').trim().slice(0, 180);
   const departureAt = trip.departureAt;
   const request = {
@@ -158,6 +161,7 @@ async function createRequest(event, user) {
     departureAt,
     note,
     status: 'PENDING',
+    contactConsentAt: new Date().toISOString(),
     createdAt: new Date().toISOString(),
   };
   try {

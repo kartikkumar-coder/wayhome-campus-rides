@@ -199,6 +199,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .activity-actions { display: flex; gap: 7px; }
 .activity-actions button { min-height: 35px; padding: 0 11px; font-size: 12px; }
 .contact-reveal { color: var(--green); font-size: 12px; font-weight: 680; }
+.contact-disclosure { display: grid; gap: 4px; padding: 12px 14px; border-left: 3px solid var(--green); color: var(--ink); background: var(--green-pale); }
+.contact-disclosure strong { font-size: 12px; }
+.contact-disclosure span { color: var(--ink-soft); font-size: 11px; line-height: 1.45; }
+.consent-field { display: grid; grid-template-columns: 18px 1fr; align-items: start; gap: 10px; color: var(--ink-soft); font-size: 12px; line-height: 1.45; cursor: pointer; }
+.consent-field input { width: 17px; height: 17px; margin: 1px 0 0; accent-color: var(--green); }
 .demo-notice { display: flex; align-items: center; justify-content: center; gap: 11px; padding: 9px 18px; color: #173b2d; background: #d9ecdf; font-size: 12px; }
 .demo-notice strong { margin-right: 4px; }
 .demo-live-mark { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #2f805a; }

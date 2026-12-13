@@ -10,6 +10,7 @@
 - Checks a ride and its open seat in the same transaction as each seat request, so a cancellation cannot race with a new request.
 - Confirms a seat with an atomic DynamoDB transaction so concurrent approvals cannot overbook the ride.
 - Shares host and rider email addresses only after the host confirms a seat.
+- Shows the contact-sharing rule to both sides and records consent when a host posts or a rider requests.
 - Includes ride cancellation and a report option.
 - Keeps exact live location and payments out of the app.
 - Installs as a lightweight mobile web app and caches the interface shell for offline access.
@@ -103,6 +104,7 @@ Create dedicated evaluator accounts before submission. Put their credentials onl
 - The web bucket is private and readable through CloudFront’s signed S3 origin requests.
 - Seat requests verify the ride is still open inside the write transaction; host confirmation checks both the open seat and pending request in one transaction.
 - Contact email is omitted from the departure board and returned only for confirmed participants.
+- Hosts and riders explicitly agree before contact is shared; the API records each consent time and only reveals email after a seat is confirmed.
 - The DynamoDB table uses on-demand billing. The CloudFront distribution uses the lowest price class. Avoid adding always-on paid services for this MVP.
 - Create an AWS budget alert in the account. Never commit credentials or `.env` files.
 

@@ -221,6 +221,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .request-row { padding: 13px; border: 1px solid var(--line); }
 .request-row-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .request-row p { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.request-row .pickup-confirmed { color: var(--green); font-size: 12px; font-weight: 680; }
 .request-actions { display: flex; gap: 7px; margin-top: 12px; }
 .request-actions button { min-height: 35px; padding: 0 11px; font-size: 12px; }
 .toast { position: fixed; z-index: 30; right: 20px; bottom: 20px; max-width: min(420px, calc(100vw - 40px)); padding: 13px 16px; color: white; background: var(--ink); box-shadow: var(--shadow); font-size: 13px; line-height: 1.45; opacity: 0; pointer-events: none; transform: translateY(10px); transition: .2s ease; }

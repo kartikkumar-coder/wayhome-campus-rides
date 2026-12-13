@@ -8,9 +8,10 @@
 - Ranks same-route departures against the rider’s preferred time and flexible window, with the timing difference shown on every result.
 - Lets a verified campus rider post a trip, request one seat, and accept or decline requests.
 - Checks a ride and its open seat in the same transaction as each seat request, so a cancellation cannot race with a new request.
-- Confirms a seat with an atomic DynamoDB transaction so concurrent approvals cannot overbook the ride.
+- Confirms a seat with an atomic DynamoDB transaction that checks the latest seat count and departure time, so concurrent approvals cannot overbook the ride.
 - Shares host and rider email addresses only after the host confirms a seat.
 - Shows the contact-sharing rule to both sides and records consent when a host posts or a rider requests.
+- Requires riders to confirm the posted public pickup point before the host receives a seat request.
 - Includes ride cancellation and a report option.
 - Keeps exact live location and payments out of the app.
 - Installs as a lightweight mobile web app and caches the interface shell for offline access.

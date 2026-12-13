@@ -6,7 +6,7 @@ Use the interactive sample board if the AWS stack is not available. For the live
 
 1. **0:00–0:30 — Problem:** Students and staff leave for the same station or airport at term break but book separate rides.
 2. **0:30–1:00 — Idea:** Set a destination, preferred departure, and flexibility window. Show how matching rides are ranked and how each time difference is explained.
-3. **1:00–2:30 — Working flow:** On the live app, show campus email verification. Post a trip and pickup point as the host. Switch to the rider account, request one seat, then return to the host and confirm it. In preview mode, use the sample request already waiting on Maya’s ride.
+3. **1:00–2:30 — Working flow:** On the live app, show campus email verification. Post a trip and pickup point as the host. Switch to the rider account, confirm the pickup point and contact-sharing notice, request one seat, then return to the host and confirm it. In preview mode, use the sample request already waiting on Maya’s ride.
 4. **2:30–3:15 — Trust:** Show the host and rider consent notices, the seat count update, and contact appearing only after confirmation. Point out that the public board does not expose email or live location.
 5. **3:15–3:45 — Safety:** Submit a report and show the in-app success state.
 6. **3:45–4:00 — Close:** Repeat who this helps. If available, show the installable home-screen version; otherwise show the preview entry point so judges can try the flow themselves.

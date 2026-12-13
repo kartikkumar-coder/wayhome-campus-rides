@@ -148,6 +148,7 @@ async function createRequest(event, user) {
   const body = readBody(event);
   if (!body) return fail(400, 'Request details must be valid JSON.');
   if (body.shareContact !== true) return fail(400, 'Confirm the email-sharing notice before requesting a seat.');
+  if (body.confirmPickup !== true) return fail(400, 'Confirm that you can meet at the listed pickup point.');
   const note = String(body.note || '').trim().slice(0, 180);
   const departureAt = trip.departureAt;
   const request = {
@@ -163,6 +164,7 @@ async function createRequest(event, user) {
     departureAt,
     note,
     status: 'PENDING',
+    pickupConfirmedAt: new Date().toISOString(),
     contactConsentAt: new Date().toISOString(),
     createdAt: new Date().toISOString(),
   };
@@ -216,6 +218,7 @@ async function listRequests(event, user) {
     riderName: request.riderName,
     riderEmail: request.status === 'CONFIRMED' ? request.riderEmail : undefined,
     note: request.note,
+    pickupConfirmed: Boolean(request.pickupConfirmedAt),
     status: request.status,
     createdAt: request.createdAt,
   }));
@@ -257,11 +260,12 @@ async function decideRequest(event, user) {
             TableName: table,
             Key: tripKey(tripId),
             UpdateExpression: 'SET seatsAvailable = seatsAvailable - :one, #tripStatus = :nextStatus, updatedAt = :now',
-            ConditionExpression: '#tripStatus = :open AND seatsAvailable >= :one',
+            ConditionExpression: '#tripStatus = :open AND seatsAvailable = :expectedSeats AND departureAt > :now',
             ExpressionAttributeNames: { '#tripStatus': 'status' },
             ExpressionAttributeValues: {
               ':one': 1,
               ':open': 'OPEN',
+              ':expectedSeats': trip.seatsAvailable,
               ':nextStatus': trip.seatsAvailable === 1 ? 'FULL' : 'OPEN',
               ':now': now,
             },
@@ -281,7 +285,7 @@ async function decideRequest(event, user) {
     }));
   } catch (error) {
     if (error.name === 'TransactionCanceledException' || error.name === 'ConditionalCheckFailedException') {
-      return fail(409, 'The seat was taken or this request was already decided. Refresh the board.');
+      return fail(409, 'This ride changed, departed, or the request was already decided. Refresh and try again.');
     }
     throw error;
   }

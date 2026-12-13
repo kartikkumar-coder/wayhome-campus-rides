@@ -1,0 +1,278 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Wayhome campus ride board - static web app and authenticated serverless API.
+
+Parameters:
+  CampusEmailDomains:
+    Type: String
+    Description: Comma-separated campus email domains allowed to use the ride board.
+    AllowedPattern: '^[A-Za-z0-9.-]+(,[A-Za-z0-9.-]+)*$'
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 15
+    MemorySize: 256
+    Environment:
+      Variables:
+        RIDES_TABLE: !Ref RidesTable
+        CAMPUS_EMAIL_DOMAINS: !Ref CampusEmailDomains
+
+Resources:
+  RidesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+        - AttributeName: GSI2PK
+          AttributeType: S
+        - AttributeName: GSI2SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: DestinationDepartureIndex
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: UserActivityIndex
+          KeySchema:
+            - AttributeName: GSI2PK
+              KeyType: HASH
+            - AttributeName: GSI2SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+
+  RideApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: v1
+      EndpointConfiguration: REGIONAL
+      Cors:
+        AllowOrigin: "'*'"
+        AllowHeaders: "'Authorization,Content-Type'"
+        AllowMethods: "'GET,POST,PATCH,OPTIONS'"
+      Auth:
+        DefaultAuthorizer: CampusUsers
+        Authorizers:
+          CampusUsers:
+            UserPoolArn: !GetAtt CampusUsers.Arn
+        AddDefaultAuthorizerToCorsPreflight: false
+
+  RideFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: handler.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RidesTable
+      Events:
+        ListTrips:
+          Type: Api
+          Properties:
+            RestApiId: !Ref RideApi
+            Path: /trips
+            Method: GET
+        CreateTrip:
+          Type: Api
+          Properties:
+            RestApiId: !Ref RideApi
+            Path: /trips
+            Method: POST
+        CreateRideRequest:
+          Type: Api
+          Properties:
+            RestApiId: !Ref RideApi
+            Path: /trips/{tripId}/requests
+            Method: POST
+        ListRideRequests:
+          Type: Api
+          Properties:
+            RestApiId: !Ref RideApi
+            Path: /trips/{tripId}/requests
+            Method: GET
+        DecideRideRequest:
+          Type: Api
+          Properties:
+            RestApiId: !Ref RideApi
+            Path: /trips/{tripId}/requests/{riderId}
+            Method: PATCH
+        CancelTrip:
+          Type: Api
+          Properties:
+            RestApiId: !Ref RideApi
+            Path: /trips/{tripId}/cancel
+            Method: PATCH
+        CreateReport:
+          Type: Api
+          Properties:
+            RestApiId: !Ref RideApi
+            Path: /reports
+            Method: POST
+        GetMyActivity:
+          Type: Api
+          Properties:
+            RestApiId: !Ref RideApi
+            Path: /me
+            Method: GET
+
+  CampusUsers:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub '${AWS::StackName}-campus-users'
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          RequireUppercase: true
+      Schema:
+        - Name: name
+          AttributeDataType: String
+          Mutable: true
+          Required: true
+        - Name: email
+          AttributeDataType: String
+          Mutable: true
+          Required: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+
+  CampusUsersClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub '${AWS::StackName}-web'
+      UserPoolId: !Ref CampusUsers
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      RefreshTokenValidity: 1
+      TokenValidityUnits:
+        RefreshToken: days
+
+  WebsiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  WebsiteOriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-web-origin'
+        Description: Restrict the site bucket to CloudFront.
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  WebsiteDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub '${AWS::StackName} campus ride board'
+        DefaultRootObject: index.html
+        HttpVersion: http2
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: PrivateSiteBucket
+            DomainName: !GetAtt WebsiteBucket.RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+            OriginAccessControlId: !GetAtt WebsiteOriginAccess.Id
+        DefaultCacheBehavior:
+          TargetOriginId: PrivateSiteBucket
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+          Compress: true
+          ForwardedValues:
+            QueryString: false
+            Cookies:
+              Forward: none
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+
+  WebsiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebsiteBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${WebsiteBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${WebsiteDistribution}'
+
+Outputs:
+  ApiUrl:
+    Description: Authenticated API Gateway URL.
+    Value: !Sub 'https://${RideApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1'
+  WebsiteBucketName:
+    Description: Private S3 bucket populated by deploy.ps1.
+    Value: !Ref WebsiteBucket
+  WebsiteUrl:
+    Description: Public CloudFront URL.
+    Value: !Sub 'https://${WebsiteDistribution.DomainName}'
+  WebsiteDistributionId:
+    Description: CloudFront distribution invalidated after each upload.
+    Value: !Ref WebsiteDistribution
+  UserPoolId:
+    Description: Cognito user pool ID.
+    Value: !Ref CampusUsers
+  UserPoolClientId:
+    Description: Public browser client ID.
+    Value: !Ref CampusUsersClient

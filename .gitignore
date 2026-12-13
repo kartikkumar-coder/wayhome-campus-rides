@@ -1,0 +1,7 @@
+.aws-sam/
+web/config.js
+outputs/
+work/
+*.log
+.DS_Store
+Thumbs.db

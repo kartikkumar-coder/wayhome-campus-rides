@@ -1,0 +1,10 @@
+{
+  "name": "wayhome-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wayhome campus ride API Lambda handler",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}

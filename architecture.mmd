@@ -1,0 +1,9 @@
+flowchart LR
+  Rider["Campus rider on phone"] -->|HTTPS| CDN["Amazon CloudFront"]
+  CDN -->|Origin Access Control| Site["Private Amazon S3 bucket<br/>HTML, CSS, JavaScript"]
+  Rider -->|Sign up, confirm, sign in| Cognito["Amazon Cognito<br/>verified campus email"]
+  Rider -->|ID token + ride request| API["Amazon API Gateway<br/>Cognito authorizer"]
+  API --> Lambda["AWS Lambda<br/>domain checks, matching,<br/>seat decisions, reports"]
+  Lambda -->|Queries destination + departure index| DB[("Amazon DynamoDB<br/>rides, requests, reports")]
+  Lambda -->|Conditional transaction| DB
+  Cognito -.->|JWT claim validation| API

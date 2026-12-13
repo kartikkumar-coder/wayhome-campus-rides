@@ -116,4 +116,3 @@ All routes require a valid Cognito ID token in the `Authorization` header.
 | `PATCH` | `/trips/{tripId}/cancel` | Cancel an open ride as its host. |
 | `POST` | `/reports` | Submit a report about a ride. |
 | `GET` | `/me` | List hosted rides and seat requests. |
-

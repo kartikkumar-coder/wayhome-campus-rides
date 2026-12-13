@@ -31,16 +31,15 @@ The AWS files in the backend folder and template.yaml are legacy prototypes. The
 
 ## Set up the live app
 
-Follow the Supabase setup guide in docs/SUPABASE_SETUP.md. The short version is:
+The app is hosted on GitHub Pages with Supabase Auth and Postgres. For KIIT accounts, use Google sign-in so no confirmation email has to reach the campus inbox.
 
-1. Create a Supabase project and enable email confirmations.
-2. Run supabase/schema.sql in the Supabase SQL Editor.
-3. The schema and Pages build default to the official KIIT domain, kiit.ac.in.
-4. Add SUPABASE_URL and SUPABASE_ANON_KEY as GitHub Actions variables. CAMPUS_EMAIL_DOMAINS is optional; use it only to override the default.
-5. Set Supabase **Authentication → URL Configuration → Site URL** to https://kartikkumar-coder.github.io/wayhome-campus-rides/.
-6. After adding the variables, run **Actions → Publish Wayhome to GitHub Pages → Run workflow** to rebuild the site. Saving variables alone does not update the published site. After the deployment succeeds, create and verify two @kiit.ac.in accounts to walk through a full ride.
+1. Create a Supabase project and run `supabase/schema.sql` in its SQL Editor. It already allows the official KIIT domain, `kiit.ac.in`.
+2. Enable the Supabase Google provider with a Google OAuth Web client. Follow [the setup guide](docs/SUPABASE_SETUP.md#3-enable-kiit-google-sign-in-recommended); Google credentials belong in Supabase provider settings only.
+3. Add `SUPABASE_URL` and `SUPABASE_ANON_KEY` as GitHub Actions variables. `CAMPUS_EMAIL_DOMAINS` is optional and defaults to `kiit.ac.in`.
+4. Set the Supabase **Authentication → URL Configuration → Site URL** and Redirect URL to `https://kartikkumar-coder.github.io/wayhome-campus-rides/`.
+5. Run **Actions → Publish Wayhome to GitHub Pages → Run workflow**. After it succeeds, open the site and choose **Continue with KIIT Google account**.
 
-Leave the default Supabase confirmation email template in place; Wayhome handles its confirmation link automatically. Supabase’s built-in email sender only delivers to project organization members and is heavily rate-limited. To send confirmations to other KIIT accounts, configure a custom SMTP provider. Only the Supabase publishable key (or legacy anon key) belongs in the frontend configuration. **Never put a Supabase secret or service_role key in GitHub variables or frontend code.**
+Keep email confirmation enabled in Supabase. Google verifies the campus account during sign-in; the app and database both enforce the allowed domain. Supabase's default email sender only sends to project organization members and has a low rate limit. Email/password signup therefore needs a working custom SMTP route. Payments and live location tracking are not part of Wayhome.
 
 ## Demo without a Supabase project
 
@@ -58,7 +57,7 @@ Open http://localhost:8080 and choose **Explore the sample board**. For live acc
 
 ## Hackathon demo flow
 
-Use two separate campus accounts and browser sessions:
+Use two separate KIIT Google accounts and browser sessions:
 
 1. Show the departure board and explain the duplicate-cab problem.
 2. Use the time matcher to find a close departure for the same destination.
